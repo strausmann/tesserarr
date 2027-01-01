@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import type { DataColumn } from '@/lib/data-list';
     import Field from '@/components/ui/Field.svelte';
     import Segmented from '@/components/ui/Segmented.svelte';
+    import { copyText } from '@/lib/clipboard';
     import { locale, t } from '@/lib/i18n';
     import type { InvitationRow } from '@/lib/invitations';
     import {
@@ -35,7 +36,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         canCreate,
         canRevoke,
         defaultDays = 7,
-        copy = (text: string) => navigator.clipboard.writeText(text),
+        copy = copyText,
         now = () => new Date(),
     }: {
         invitations?: InvitationRow[];
@@ -48,6 +49,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     } = $props();
 
     let creating = $state(false);
+    // The link dialog opens from a form that closes with it: the focus goes back to the button that started it.
+    let inviteButton = $state<HTMLButtonElement | null>(null);
     // The mail settings are reached from here (task 10a): the sidebar of the
     // settings page has no room left for another stop (UI gate, 30 tab stops).
     const canManageMail = $derived(
@@ -209,6 +212,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </div>
         {#if canCreate && invitations.length > 0}
             <button
+                bind:this={inviteButton}
                 type="button"
                 class="tr-button tr-button--primary"
                 aria-haspopup="dialog"
@@ -383,6 +387,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             : ''
     }
     variant="drawer"
+    returnFocus={inviteButton}
     onclose={closeIssued}
 >
     {#if issued}

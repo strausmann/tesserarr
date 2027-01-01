@@ -10,7 +10,10 @@
     } = $props();
 
     const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
-    const fullTitle = $derived(title ? `${title} - ${appName}` : appName);
+    // The soft hyphens of a long title are for the layout; the tab, the history and a bookmark go without.
+    const fullTitle = $derived(
+        title ? `${title.replaceAll('\u00ad', '')} - ${appName}` : appName,
+    );
 </script>
 
 <svelte:head>

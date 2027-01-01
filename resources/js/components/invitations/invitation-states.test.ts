@@ -337,6 +337,54 @@ describe('Invitations: making one', () => {
     });
 });
 
+describe('the focus after a link dialog', () => {
+    const close = async () => {
+        document
+            .querySelector<HTMLButtonElement>('[data-dialog-close]')!
+            .click();
+        await settle();
+    };
+
+    // A browser takes the focus from a button that is disabled or removed; jsdom does not.
+    const pressAndLose = (pressed: HTMLButtonElement) => {
+        pressed.focus();
+        pressed.click();
+        pressed.blur();
+    };
+
+    it('goes to Invite after the link of a new invitation', async () => {
+        vi.stubGlobal('fetch', created());
+        await render(Invitations, list());
+        pressAndLose(button('invitations.invite'));
+        await settle();
+        document
+            .querySelector<HTMLFormElement>('form#invitation-form')!
+            .requestSubmit();
+        await settle();
+        await close();
+
+        expect(document.activeElement).toBe(button('invitations.invite'));
+    });
+
+    it('goes back to the button that made a recovery link', async () => {
+        vi.stubGlobal(
+            'fetch',
+            answer(201, {
+                invitation: row(8, { kind: 'recovery' }),
+                url: URL_WITH_TOKEN,
+            }),
+        );
+        await render(RecoveryInvitation, { userId: 42, name: 'Sam' });
+        pressAndLose(button('invitations.recovery.issue'));
+        await settle();
+        await close();
+
+        expect(document.activeElement).toBe(
+            button('invitations.recovery.issue'),
+        );
+    });
+});
+
 describe('RecoveryInvitation: copying and mail', () => {
     async function issue(
         props: Record<string, unknown> = {},

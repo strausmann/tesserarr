@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { page, router } from '@inertiajs/svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
+    import { oneChange, refuseLocked } from '@/lib/one-change.svelte';
     import { plexNeedsProof } from '@/lib/plex';
     import type { PlexSettings } from '@/lib/plex';
 
@@ -20,45 +21,70 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     let enabled = $state(false);
     let trust = $state('require_own');
-    let busy = $state(false);
+    // Locked while a change is on its way, as the providers are (lib/one-change).
+    const changes = oneChange('plex');
+    const busy = $derived(changes.busy);
     const errors = $derived(
-        (page.props as { errors?: Record<string, string> }).errors ?? {},
+        (page.props as { errors?: { plex?: Record<string, string> } }).errors
+            ?.plex ?? {},
     );
     $effect.pre(() => {
         enabled = plex.enabled;
         trust = plex.mfa_trust;
     });
 
-    async function save(event: SubmitEvent): Promise<void> {
+    // Locked like this with `aria-disabled` too: a `disabled` button would drop the focus after a cancel or a save.
+    const unchanged = $derived(
+        enabled === plex.enabled && trust === plex.mfa_trust,
+    );
+
+    function save(event: SubmitEvent): void {
         event.preventDefault();
-        const next = { enabled, mfa_trust: trust };
-        if (
-            plexNeedsProof(plex, next) &&
-            !(await ensureConfirmed(
-                'plex_sign_in',
-                t('confirmation.action.plex_sign_in'),
-            ))
-        ) {
+        if (busy || unchanged) {
             return;
         }
-        busy = true;
-        router.put('/settings/sign-in/plex', next, {
-            preserveScroll: true,
-            // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
-            onError: () => (enabled = plex.enabled),
-            onFinish: () => (busy = false),
+        const next = { enabled, mfa_trust: trust };
+        void changes.commit({
+            name: t('plex.title'),
+            proof: async () =>
+                !plexNeedsProof(plex, next) ||
+                ensureConfirmed(
+                    'plex_sign_in',
+                    t('confirmation.action.plex_sign_in'),
+                ),
+            // The refusal stands next to the switch.
+            shows: () => true,
+            send: (options) =>
+                router.put('/settings/sign-in/plex', next, options),
+            // Also after a cancel, a refusal (ADR-0025) or without an answer: what is stored shows.
+            settled: showStored,
         });
+    }
+
+    function showStored(): void {
+        enabled = plex.enabled;
+        trust = plex.mfa_trust;
     }
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <form
     class="tr-panel flex flex-col gap-4"
     aria-labelledby="h-plex"
     onsubmit={save}
+    aria-busy={busy}
+    onclickcapture={refuseLocked}
 >
     <div>
         <h2 id="h-plex" class="tr-panel-title">{t('plex.title')}</h2>
         <p class="tr-sub">{t('plex.lead')}</p>
+        <p
+            class="tr-sub tr-waiting-note"
+            role="status"
+            data-sending={changes.sending}
+        >
+            {changes.sending ? t('oidc.saving') : ''}
+        </p>
     </div>
     <label class="tr-check">
         <input
@@ -66,7 +92,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             role="switch"
             class="tr-switch"
             bind:checked={enabled}
-            aria-describedby="plex-enabled-desc{errors.enabled
+            aria-disabled={busy}
+            aria-describedby="plex-enabled-desc{(errors.enabled ??
+            errors.confirmation)
                 ? ' plex-enabled-error'
                 : ''}"
         />
@@ -77,9 +105,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </span>
         </span>
     </label>
-    {#if errors.enabled}
+    {#if errors.enabled ?? errors.confirmation}
         <p id="plex-enabled-error" class="tr-field-error" role="alert">
-            {errors.enabled}
+            {errors.enabled ?? errors.confirmation}
         </p>
     {/if}
     <fieldset class="flex flex-col gap-2">
@@ -91,6 +119,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     name="plex-trust"
                     value={option}
                     bind:group={trust}
+                    aria-disabled={busy}
                 />
                 <span class="flex flex-col">
                     <span>{t('plex.trust.' + option)}</span>
@@ -105,9 +134,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <button
             type="submit"
             class="tr-button tr-button--primary"
-            disabled={
-                busy || (enabled === plex.enabled && trust === plex.mfa_trust)
-            }
+            aria-disabled={busy || unchanged}
         >
             {t('plex.save')}
         </button>

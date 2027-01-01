@@ -9,9 +9,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
+    import { oneChange, refuseLocked } from '@/lib/one-change.svelte';
     import {
+        carryOver,
         emptyForm,
         formOf,
+        isStored,
         LOGO_TYPES,
         MFA_TRUSTS,
         needsProof,
@@ -42,13 +45,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // The provider whose switch was used last: its switch is described by the refusal under the list.
     let switched = $state<number | null>(null);
     const errors = $derived(
-        (page.props as { errors?: Record<string, string> }).errors ?? {},
+        (page.props as { errors?: { oidc?: Record<string, string> } }).errors
+            ?.oidc ?? {},
     );
 
     let picked = $state<number | null>(null);
     let form = $state<OidcProviderForm>(emptyForm());
+    // The state of the provider the form was filled from: the server refuses the save when it is no longer stored.
+    let formVersion = $state<string | null>(null);
+    // Counts each new filling of the form: an answer that comes later must not touch another filling.
+    let filled = $state(0);
+    // The filling whose change was refused: only its fields show the errors. The errors of the page before
+    // anything was sent belong to the first filling.
+    let refusedFilling = $state(0);
+    const fieldErrors: Record<string, string> = $derived(
+        refusedFilling === filled ? errors : {},
+    );
+    // Where the last change came from: its refusal is shown there.
+    let fromForm = $state(false);
     let slugTouched = $state(false);
-    let busy = $state(false);
     let removing = $state(false);
     let nameInput = $state<HTMLInputElement | null>(null);
 
@@ -57,6 +72,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function pick(row: OidcProviderRow): void {
         picked = row.id;
         form = formOf(row);
+        formVersion = row.version;
+        filled++;
         slugTouched = true;
         void focusForm();
     }
@@ -64,6 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function addNew(): void {
         picked = null;
         form = emptyForm(providers.length);
+        filled++;
         slugTouched = false;
         void focusForm();
     }
@@ -96,106 +114,220 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         );
     }
 
-    async function save(event: SubmitEvent): Promise<void> {
-        event.preventDefault();
-        if (!(await confirmed(form, current))) {
+    // While a change is on its way every control that changes a provider is locked (lib/one-change).
+    const changes = oneChange('oidc');
+    const busy = $derived(changes.busy);
+
+    /** The refusal at the fields of the form as it is filled now; false once it was filled again. */
+    function atForm(): () => boolean {
+        const filling = filled;
+
+        return () => {
+            if (filled !== filling) {
+                return false;
+            }
+            refusedFilling = filling;
+
+            return true;
+        };
+    }
+
+    /** Before a change goes out: the errors of an earlier one leave the form. */
+    function starts(fromTheForm: boolean): void {
+        fromForm = fromTheForm;
+        refusedFilling = -1;
+    }
+
+    /**
+     * The open form of the changed provider moves to the state the change left; what the person typed stays. A
+     * form that somebody else's change had overtaken keeps its old state, and the server refuses it. `wrote` is
+     * what went out; `sent` is the form it came from, null for a change that did not send the form.
+     */
+    function follow(
+        before: OidcProviderRow,
+        named: string | undefined,
+        wrote: OidcProviderForm,
+        sent: OidcProviderForm | null,
+    ): void {
+        const after = providers.find((p) => p.id === before.id);
+        // Another tab of the session may have taken the flashed state: then the page read again names it, as long
+        // as it shows what was sent.
+        const version =
+            named ??
+            (after && isStored(wrote, after) ? after.version : undefined);
+        if (
+            !after ||
+            !version ||
+            picked !== before.id ||
+            formVersion !== before.version
+        ) {
             return;
         }
-        busy = true;
-        const options = {
-            preserveScroll: true,
-            onFinish: () => (busy = false),
-        };
-        if (current) {
-            router.put(
-                `/settings/sign-in/oidc/${current.id}`,
-                payload(form),
-                options,
-            );
+        if (sent) {
+            carryOver(form, sent, after);
         } else {
-            router.post('/settings/sign-in/oidc', payload(form), options);
+            carryOver(form, { ...form }, after, before);
         }
+        formVersion = version;
+    }
+
+    function save(event: SubmitEvent): void {
+        event.preventDefault();
+        const row = current;
+        // As it is now: the form can be filled for another provider while the confirmation is looked up.
+        const sent = { ...form };
+        const version = formVersion;
+        const filling = filled;
+        void changes.commit({
+            name: row?.display_name ?? sent.display_name,
+            proof: () => confirmed(sent, row),
+            shows: atForm(),
+            send: (options) => {
+                starts(true);
+                if (row) {
+                    router.put(
+                        `/settings/sign-in/oidc/${row.id}`,
+                        { ...payload(sent), version },
+                        options,
+                    );
+                } else {
+                    router.post(
+                        '/settings/sign-in/oidc',
+                        payload(sent),
+                        options,
+                    );
+                }
+            },
+            saved: (committed) => {
+                switched = null;
+                if (row) {
+                    // A form filled again meanwhile shows the state from before, not what was sent.
+                    follow(
+                        row,
+                        committed,
+                        sent,
+                        filled === filling ? sent : null,
+                    );
+                }
+            },
+        });
     }
 
     /** The switch and the trust of one provider: saved at once, the secret kept. */
-    async function change(
+    function change(
         row: OidcProviderRow,
         patch: { enabled?: boolean; mfa_trust?: MfaTrust },
-    ): Promise<void> {
+    ): void {
         if (patch.enabled !== undefined) {
             switched = row.id;
         }
         const next = { ...formOf(row), ...patch };
-        if (!(await confirmed(next, row))) {
-            // Cancelled: the radio group shows the stored trust again.
-            const stored = document.querySelector<HTMLInputElement>(
-                `input[name="trust-${row.id}"][value="${row.mfa_trust}"]`,
-            );
-            if (stored) {
-                stored.checked = true;
-            }
+        void changes.commit({
+            name: row.display_name,
+            proof: () => confirmed(next, row),
+            // The refusal of a switch stands under the list.
+            shows: (refused) => 'enabled' in refused,
+            send: (options) => {
+                starts(false);
+                router.put(
+                    `/settings/sign-in/oidc/${row.id}`,
+                    { ...payload(next), version: row.version },
+                    options,
+                );
+            },
+            saved: (committed) => follow(row, committed, next, null),
+            settled: () => void showStored(row.id),
+        });
+    }
 
+    /**
+     * The switch and the trust of one provider show what the server holds:
+     * after a cancel, a refusal or a failed request the browser still shows
+     * the choice that was tried.
+     */
+    async function showStored(id: number): Promise<void> {
+        await tick();
+        const row = providers.find((p) => p.id === id);
+        if (!row) {
             return;
         }
-        router.put(`/settings/sign-in/oidc/${row.id}`, payload(next), {
-            preserveScroll: true,
-            // Refused (ADR-0025: accounts would be left without a way in): the switch shows the stored state again.
-            onError: () => {
-                const stored = document.querySelector<HTMLInputElement>(
-                    `input[data-switch="${row.id}"]`,
-                );
-                if (stored) {
-                    stored.checked = row.enabled;
-                }
-            },
-        });
+        const toggle = document.querySelector<HTMLInputElement>(
+            `input[data-switch="${id}"]`,
+        );
+        if (toggle) {
+            toggle.checked = row.enabled;
+        }
+        document
+            .querySelectorAll<HTMLInputElement>(`input[name="trust-${id}"]`)
+            .forEach(
+                (radio) => (radio.checked = radio.value === row.mfa_trust),
+            );
     }
 
     /** Uploads the chosen image as the provider's logo at once; the server checks its content. */
     function uploadLogo(event: Event): void {
         const field = event.currentTarget as HTMLInputElement;
         const file = field.files?.[0];
-        if (!current || !file) {
+        const row = current;
+        if (!row || !file) {
             return;
         }
-        router.post(
-            `/settings/sign-in/oidc/${current.id}/logo`,
-            { logo: file },
-            {
-                preserveScroll: true,
-                forceFormData: true,
-                onFinish: () => (field.value = ''),
+        void changes.commit({
+            name: row.display_name,
+            shows: atForm(),
+            send: (options) => {
+                starts(true);
+                router.post(
+                    `/settings/sign-in/oidc/${row.id}/logo`,
+                    { logo: file },
+                    { ...options, forceFormData: true },
+                );
             },
-        );
+            settled: () => (field.value = ''),
+        });
     }
 
     function removeLogo(): void {
-        if (current) {
-            router.delete(`/settings/sign-in/oidc/${current.id}/logo`, {
-                preserveScroll: true,
+        const row = current;
+        if (row) {
+            void changes.commit({
+                name: row.display_name,
+                shows: atForm(),
+                send: (options) => {
+                    starts(true);
+                    router.delete(
+                        `/settings/sign-in/oidc/${row.id}/logo`,
+                        options,
+                    );
+                },
             });
         }
     }
 
     /** Removing takes every account's way in through the provider: a fresh second factor first. */
-    async function remove(): Promise<void> {
-        if (!current) {
+    function remove(): void {
+        const row = current;
+        if (!row) {
             return;
         }
-        const id = current.id;
-        if (
-            !(await ensureConfirmed(
-                'oidc_provider',
-                t('confirmation.action.oidc_provider'),
-            ))
-        ) {
-            return;
-        }
-        router.delete(`/settings/sign-in/oidc/${id}`, {
-            preserveScroll: true,
-            onSuccess: () => {
+        void changes.commit({
+            name: row.display_name,
+            proof: () =>
+                ensureConfirmed(
+                    'oidc_provider',
+                    t('confirmation.action.oidc_provider'),
+                ),
+            // The dialog says it, while it is open.
+            shows: () => removing,
+            send: (options) => {
+                starts(false);
+                router.delete(`/settings/sign-in/oidc/${row.id}`, options);
+            },
+            saved: () => {
                 removing = false;
-                addNew();
+                if (picked === row.id) {
+                    addNew();
+                }
             },
         });
     }
@@ -213,11 +345,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 </script>
 
-<section aria-labelledby="h-oidc" class="tr-panel">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<section
+    aria-labelledby="h-oidc"
+    class="tr-panel"
+    aria-busy={busy}
+    onclickcapture={refuseLocked}
+>
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex min-w-0 flex-col gap-1">
             <h2 id="h-oidc" class="tr-panel-title">{t('oidc.title')}</h2>
             <p class="tr-sub">{t('oidc.lead')}</p>
+            <p
+                class="tr-sub tr-waiting-note"
+                role="status"
+                data-sending={changes.sending}
+            >
+                {changes.sending ? t('oidc.saving') : ''}
+            </p>
         </div>
         <button type="button" class="tr-button" onclick={addNew}>
             {t('oidc.add')}
@@ -254,6 +399,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 class="tr-switch"
                                 checked={row.enabled}
                                 data-switch={row.id}
+                                aria-disabled={busy}
                                 aria-labelledby="oidc-{row.id}"
                                 aria-describedby={
                                     errors.enabled && switched === row.id
@@ -286,6 +432,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                     name="trust-{row.id}"
                                     value={trust}
                                     checked={row.mfa_trust === trust}
+                                    aria-disabled={busy}
                                     onchange={() =>
                                         change(row, { mfa_trust: trust })
                                     }
@@ -302,7 +449,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </li>
             {/each}
         </ul>
-        {#if errors.enabled}
+        {#if errors.enabled && !fromForm}
             <p id="oidc-enabled-error" class="tr-field-error" role="alert">
                 {errors.enabled}
             </p>
@@ -332,14 +479,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     bind:input={nameInput}
                     oninput={nameChanged}
                     required
-                    error={errors.display_name ?? null}
+                    error={fieldErrors.display_name ?? null}
                 />
                 <Field
                     purpose="url"
                     label={t('oidc.field.issuer')}
                     bind:value={form.issuer}
                     required
-                    error={errors.issuer ?? null}
+                    error={fieldErrors.issuer ?? null}
                     hint={t('oidc.field.issuer_hint')}
                 />
                 <Field
@@ -348,7 +495,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     bind:value={form.slug}
                     oninput={() => (slugTouched = true)}
                     required
-                    error={errors.slug ?? null}
+                    error={fieldErrors.slug ?? null}
                     hint={t('oidc.field.slug_hint')}
                 />
                 <Field
@@ -356,14 +503,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     label={t('oidc.field.client_id')}
                     bind:value={form.client_id}
                     required
-                    error={errors.client_id ?? null}
+                    error={fieldErrors.client_id ?? null}
                 />
                 <Field
                     purpose="api-key"
                     label={t('oidc.field.client_secret')}
                     bind:value={form.client_secret}
                     required={secretNeeded(form, current)}
-                    error={errors.client_secret ?? null}
+                    error={fieldErrors.client_secret ?? null}
                     hint={
                         !current?.has_secret
                             ? ''
@@ -376,14 +523,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     purpose="identifier"
                     label={t('oidc.field.scopes')}
                     bind:value={form.scopes}
-                    error={errors.scopes ?? null}
+                    error={fieldErrors.scopes ?? null}
                 />
                 <Field
                     purpose="number"
                     label={t('oidc.field.max_age')}
                     bind:value={form.max_age}
                     required
-                    error={errors.max_age ?? null}
+                    error={fieldErrors.max_age ?? null}
                     hint={t('oidc.field.max_age_hint')}
                 />
                 <Field
@@ -391,7 +538,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     label={t('oidc.field.sort_order')}
                     bind:value={form.sort_order}
                     required
-                    error={errors.sort_order ?? null}
+                    error={fieldErrors.sort_order ?? null}
                 />
             </div>
             {#if current}
@@ -422,11 +569,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             >
                 {t('oidc.field.auto_link_warning')}
             </p>
+            {#if (fieldErrors.enabled ?? fieldErrors.confirmation) && fromForm}
+                <p id="oidc-enabled-error" class="tr-field-error" role="alert">
+                    {fieldErrors.enabled ?? fieldErrors.confirmation}
+                </p>
+            {/if}
             <div class="flex flex-wrap items-center gap-3">
                 <button
                     type="submit"
                     class="tr-button tr-button--primary"
-                    disabled={busy}
+                    aria-disabled={busy}
                 >
                     {t('oidc.save')}
                 </button>
@@ -450,7 +602,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {:else}
                         <span class="tr-sub">{t('oidc.logo.none')}</span>
                     {/if}
-                    <label class="tr-button">
+                    <label class="tr-button" aria-disabled={busy}>
                         {current.logo
                             ? t('oidc.logo.replace')
                             : t('oidc.logo.choose')}
@@ -458,9 +610,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                             class="sr-only"
                             type="file"
                             accept={LOGO_TYPES}
-                            aria-describedby="oidc-logo-hint{errors.logo
+                            aria-describedby="oidc-logo-hint{fieldErrors.logo
                                 ? ' oidc-logo-error'
                                 : ''}"
+                            aria-disabled={busy}
                             onchange={uploadLogo}
                         />
                     </label>
@@ -468,6 +621,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         <button
                             type="button"
                             class="tr-button"
+                            aria-disabled={busy}
                             onclick={removeLogo}
                         >
                             {t('oidc.logo.remove')}
@@ -475,9 +629,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {/if}
                 </div>
                 <p id="oidc-logo-hint" class="tr-sub">{t('oidc.logo.hint')}</p>
-                {#if errors.logo}
+                {#if fieldErrors.logo}
                     <p id="oidc-logo-error" class="tr-field-error" role="alert">
-                        {errors.logo}
+                        {fieldErrors.logo}
                     </p>
                 {/if}
             {:else}
@@ -502,6 +656,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 <button
                     type="button"
                     class="tr-button tr-button--danger"
+                    aria-disabled={busy}
                     onclick={() => (removing = true)}
                 >
                     {t('oidc.remove', { name: current.display_name })}
@@ -523,9 +678,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             ? t('oidc.danger.body_users', { count: String(current.users) })
             : t('oidc.danger.body_none')}
     </p>
-    {#if errors.provider}
+    {#if errors.provider ?? errors.confirmation}
         <p id="oidc-provider-error" class="tr-field-error" role="alert">
-            {errors.provider}
+            {errors.provider ?? errors.confirmation}
         </p>
     {/if}
     {#snippet footer()}
@@ -539,6 +694,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <button
             type="button"
             class="tr-button tr-button--danger"
+            aria-disabled={busy}
             onclick={remove}
         >
             {t('oidc.remove', { name: current?.display_name ?? '' })}

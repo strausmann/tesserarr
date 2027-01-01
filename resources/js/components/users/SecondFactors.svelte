@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { mailNotice } from '@/lib/invitations';
     import type { MailDelivery } from '@/lib/invitations';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { copyText } from '@/lib/clipboard';
     import { locale, t } from '@/lib/i18n';
     import { resetFactor } from '@/lib/mfa';
     import type { ResetFactor } from '@/lib/mfa';
@@ -44,7 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         issuedLinks = 0,
         rejectedAt = null,
         confirm = ensureConfirmed,
-        copy = (text: string) => navigator.clipboard.writeText(text),
+        copy = copyText,
         onreset,
     }: {
         userId: number;
@@ -82,6 +83,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const hasFactor = $derived(by !== 'none');
 
     let askOpen = $state(false);
+    // Where the focus goes after the link dialog; with the last factor gone, so is the button.
+    let resetButton = $state<HTMLButtonElement | null>(null);
+    let heading = $state<HTMLHeadingElement | null>(null);
     let choice = $state('');
     let send = $state(false);
     let busy = $state(false);
@@ -159,7 +163,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <section aria-labelledby="h-mfa" class="tr-panel">
-    <h2 id="h-mfa" class="tr-panel-title">{t('users.mfa.title')}</h2>
+    <h2 bind:this={heading} id="h-mfa" class="tr-panel-title" tabindex="-1">
+        {t('users.mfa.title')}
+    </h2>
     <dl class="tr-email-state">
         <div>
             <dt class="tr-sub">{t('users.mfa.by')}</dt>
@@ -213,6 +219,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {#if canReset && hasFactor}
         <p class="tr-sub">{t('users.mfa.reset_lead', { name })}</p>
         <button
+            bind:this={resetButton}
             type="button"
             class="tr-button tr-button--danger self-start"
             aria-haspopup="dialog"
@@ -294,6 +301,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     open={url !== null}
     title={t('invitations.recovery.title', { name })}
     variant="drawer"
+    returnFocus={resetButton ?? heading}
     onclose={() => (url = null)}
 >
     {#if url}

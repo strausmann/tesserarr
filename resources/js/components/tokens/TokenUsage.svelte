@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import Check from '@lucide/svelte/icons/check';
     import Copy from '@lucide/svelte/icons/copy';
+    import { copyText } from '@/lib/clipboard';
     import { t } from '@/lib/i18n';
     import type { TokenRow } from '@/lib/api-tokens';
     import { authorizationHeader } from '@/lib/api-tokens';
@@ -17,7 +18,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         issued = null,
         baseUrl,
         format,
-        copy = (text: string) => navigator.clipboard.writeText(text),
+        copy = copyText,
     }: {
         issued?: { token: TokenRow; plainText: string } | null;
         baseUrl: string;

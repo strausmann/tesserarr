@@ -693,7 +693,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                     {stateText(entry)}{#if
                                         entry.visibility === 'full'
                                     }
-                                        ·
+                                        {' · '}
                                         {formatBytes(entry.size_bytes, locale)}
                                     {/if}
                                 </span>

@@ -104,6 +104,9 @@ neuem Wert protokolliert (nie das Geheimnis). **Issuer und Client-ID bleiben fes
 verbunden sind:** Eine Identität ist der Anbieter plus das von ihm vergebene `sub`, und ein anderer Issuer könnte dasselbe
 `sub` für eine andere Person schicken. Für einen anderen IdP lege ihn als neuen Anbieter an und schalte den alten ab.
 
+Hat ein anderer Betreiber einen Anbieter geändert, nachdem deine Seite ihn angezeigt hat, wird deine Änderung abgelehnt
+und nichts gespeichert: Lade die Seite neu und ändere ihn erneut.
+
 Tesserarr nutzt den Code-Flow mit PKCE (S256), Nonce und State je Anbieter in der Sitzung, schickt `max_age`, nimmt nur
 ID-Tokens an, die mit einem asymmetrischen, vom Anbieter angekündigten Verfahren signiert sind (nie `none`, nie mit dem
 Client-Geheimnis), und prüft Aussteller, Empfänger, Ablauf und Nonce mit 60 Sekunden Uhr-Toleranz. Der Anbieter muss den

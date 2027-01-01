@@ -36,6 +36,7 @@ vi.mock('@/lib/mfa', async (original) => ({
 }));
 
 const { default: SecondFactors } = await import('./SecondFactors.svelte');
+const { reactive } = await import('./second-factors.test-support.svelte');
 
 let app: ReturnType<typeof mount> | undefined;
 
@@ -222,5 +223,38 @@ describe('Second factors on the user detail', () => {
         await render({ mfa: { ...base, totp_at: null, passkeys: [] } });
         expect(document.body.textContent).toContain('users.mfa.by_none');
         expect(document.body.textContent).not.toContain('users.mfa.reset_lead');
+    });
+});
+
+describe('the focus after the recovery link', () => {
+    it('goes to the heading when the last factor and its button are gone', async () => {
+        const props = reactive({
+            userId: 7,
+            name: 'Sam',
+            canReset: true,
+            mfa: { ...base, passkeys: [] as typeof base.passkeys },
+            onreset: () => {
+                props.mfa = {
+                    ...props.mfa,
+                    totp_at: null as unknown as string,
+                };
+            },
+        });
+        inertia.page.props = { translations: {} };
+        app = mount(SecondFactors as Component<Record<string, unknown>>, {
+            target: document.body,
+            props,
+        });
+        flushSync();
+        button('users.mfa.reset').click();
+        flushSync();
+        button('users.mfa.reset_confirm').form!.requestSubmit();
+        await settle();
+        document
+            .querySelector<HTMLButtonElement>('[data-dialog-close]')!
+            .click();
+        await settle();
+
+        expect(document.activeElement?.id).toBe('h-mfa');
     });
 });

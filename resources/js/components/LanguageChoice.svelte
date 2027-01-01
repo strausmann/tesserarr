@@ -21,16 +21,25 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         { value: 'en', label: 'settings.language.en', lang: 'en' },
     ];
 
+    let group = $state<HTMLFieldSetElement>();
+
+    /** After a refusal or a failed request the browser still marks the choice that was tried. */
+    function showStored(): void {
+        group?.querySelectorAll('input').forEach((radio) => {
+            radio.checked = radio.value === stored;
+        });
+    }
+
     function choose(value: string): void {
         router.patch(
             '/settings/language',
             { locale: value === '' ? null : value },
-            { preserveScroll: true },
+            { preserveScroll: true, onFinish: showStored },
         );
     }
 </script>
 
-<fieldset class="tr-choice-group">
+<fieldset bind:this={group} class="tr-choice-group">
     <legend class="tr-panel-title">{t('settings.language.title')}</legend>
     <p class="text-small text-ink-2">{t('settings.language.description')}</p>
     {#each options as option (option.value)}

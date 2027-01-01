@@ -54,7 +54,7 @@ describe('the language of the interface', () => {
         expect(inertia.router.patch).toHaveBeenCalledWith(
             '/settings/language',
             { locale: 'en' },
-            { preserveScroll: true },
+            expect.objectContaining({ preserveScroll: true }),
         );
     });
 
@@ -68,7 +68,7 @@ describe('the language of the interface', () => {
         expect(inertia.router.patch).toHaveBeenLastCalledWith(
             '/settings/language',
             { locale: null },
-            { preserveScroll: true },
+            expect.objectContaining({ preserveScroll: true }),
         );
     });
 
@@ -77,4 +77,21 @@ describe('the language of the interface', () => {
 
         expect(radio('').checked).toBe(true);
     });
+
+    it.each(['a refused', 'an unanswered'])(
+        'shows the stored language again after %s change',
+        async () => {
+            render({ user: { locale: 'de' } });
+            radio('en').click();
+            (
+                inertia.router.patch.mock.calls[0][2] as {
+                    onFinish: () => void;
+                }
+            ).onFinish();
+            flushSync();
+
+            expect(radio('de').checked).toBe(true);
+            expect(radio('en').checked).toBe(false);
+        },
+    );
 });
