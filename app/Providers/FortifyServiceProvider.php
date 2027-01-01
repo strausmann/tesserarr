@@ -19,6 +19,7 @@ use App\Identity\PasswordSignIn;
 use App\Mfa\ConfirmTwoFactorWithPendingSecret;
 use App\Mfa\DisableTwoFactorWithPendingSecret;
 use App\Mfa\EnableTwoFactorWithoutFortifyCodes;
+use App\Mfa\GenerateRegistrationOptionsWithinLimit;
 use App\Mfa\SecondFactorEvents;
 use App\Mfa\SingleUseVerifyPasskey;
 use App\Mfa\StorePasskeyForLiveSession;
@@ -44,6 +45,7 @@ use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Laravel\Fortify\Events\TwoFactorAuthenticationEnabled;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\LoginRateLimiter;
+use Laravel\Passkeys\Actions\GenerateRegistrationOptions;
 use Laravel\Passkeys\Actions\StorePasskey;
 use Laravel\Passkeys\Actions\VerifyPasskey;
 use Laravel\Passkeys\Contracts\PasskeyUser;
@@ -76,6 +78,8 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->bind(DisableTwoFactorAuthentication::class, DisableTwoFactorWithPendingSecret::class);
         // A passkey is written under the account row and only for a session no reset has ended (I3).
         $this->app->bind(StorePasskey::class, StorePasskeyForLiveSession::class);
+        // A full account is refused before its device makes a passkey.
+        $this->app->bind(GenerateRegistrationOptions::class, GenerateRegistrationOptionsWithinLimit::class);
         // One assertion per challenge (ADR-0043).
         $this->app->bind(VerifyPasskey::class, SingleUseVerifyPasskey::class);
         // Every session starts in SignInGate (ADR-0037).

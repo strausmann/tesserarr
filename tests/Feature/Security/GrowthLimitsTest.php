@@ -201,10 +201,27 @@ it('adds no more passkeys than an account may hold', function () {
     }
     $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::AddPasskey));
 
+    // Refused before the device is asked to make a passkey it could not save.
+    $this->getJson(route('passkey.registration-options'))->assertStatus(422)->assertSee('already has 20 passkeys')->assertJsonMissingPath('options');
+
+    expect($user->passkeys()->count())->toBe(StorePasskeyForLiveSession::MAX_PASSKEYS);
+});
+
+it('refuses a passkey on saving when the account filled up after its options were made', function () {
+    $user = User::factory()->create();
+    $fill = function (int $from, int $to) use ($user): void {
+        for ($i = $from; $i < $to; $i++) {
+            DB::table('passkeys')->insert(['user_id' => $user->id, 'name' => 'p'.$i, 'credential_id' => rtrim(base64_encode('passkey-'.$i), '='), 'credential' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+        }
+    };
+    $fill(0, StorePasskeyForLiveSession::MAX_PASSKEYS - 1);
+    $this->actingAs($user)->withSession(confirmedFor($user, SecurityAction::AddPasskey));
     $options = $this->getJson(route('passkey.registration-options'))->assertOk()->json('options');
+
+    $fill(StorePasskeyForLiveSession::MAX_PASSKEYS - 1, StorePasskeyForLiveSession::MAX_PASSKEYS);
+
     $this->postJson(route('passkey.store'), ['name' => 'Laptop', 'credential' => (new VirtualAuthenticator)->register($options)])
         ->assertStatus(422)->assertSee('already has 20 passkeys');
-
     expect($user->passkeys()->count())->toBe(StorePasskeyForLiveSession::MAX_PASSKEYS);
 });
 
