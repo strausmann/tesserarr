@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Oidc;
 
+use App\Session\SingleUse;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Support\Str;
 use SensitiveParameter;
@@ -75,6 +76,10 @@ final readonly class OidcFlow
             return null;
         }
         if ($state === '' || ! hash_equals($entry['state'], $state) || time() - $entry['at'] > self::TTL_SECONDS) {
+            return null;
+        }
+        // Two callbacks of one session can both read the flow before either saves: one of them takes it (ADR-0043).
+        if (! SingleUse::claim('oidc_state', $state, self::TTL_SECONDS + 60)) {
             return null;
         }
         $invitation = $entry['invitation'] ?? null;

@@ -11,8 +11,10 @@ use App\Identity\IdentityClaim;
 use App\Identity\LoginMethod;
 use App\Identity\Oidc\OidcHttpClient;
 use App\Mfa\MfaEvidence;
+use App\Session\SingleUse;
 use Carbon\CarbonImmutable;
 use GuzzleHttp\Psr7\Request as HttpRequest;
+use Illuminate\Support\Str;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\ResponseInterface;
 use SensitiveParameter;
@@ -161,7 +163,7 @@ final class PlexPinFlow
         // the only time the first-factor proof may be measured from.
         $session = app('request')->session();
         $session->forget(self::SESSION_KEY);
-        $session->put(self::APPROVAL_KEY, ['started' => $pending['started_at'], 'observed' => CarbonImmutable::now()->getTimestamp()]);
+        $session->put(self::APPROVAL_KEY, ['id' => Str::random(32), 'started' => $pending['started_at'], 'observed' => CarbonImmutable::now()->getTimestamp()]);
 
         return $this->claimOf($token);
     }
@@ -175,7 +177,11 @@ final class PlexPinFlow
     public function pullApproval(): ?array
     {
         $entry = app('request')->session()->pull(self::APPROVAL_KEY);
-        if (! is_array($entry) || ! is_int($entry['started'] ?? null) || ! is_int($entry['observed'] ?? null)) {
+        if (! is_array($entry) || ! is_string($entry['id'] ?? null) || ! is_int($entry['started'] ?? null) || ! is_int($entry['observed'] ?? null)) {
+            return null;
+        }
+        // One of two requests that read the same approval gets the first-factor proof (ADR-0043).
+        if (! SingleUse::claim('plex_approval', $entry['id'], SingleUse::forSessionLifetime())) {
             return null;
         }
 

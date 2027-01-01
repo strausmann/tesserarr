@@ -65,6 +65,7 @@ require_once __DIR__.'/Support/CentralStub.php';
 require_once __DIR__.'/Support/Connections.php';
 require_once __DIR__.'/Support/Catalog.php';
 require_once __DIR__.'/Support/Databases.php';
+require_once __DIR__.'/Support/TwoStores.php';
 
 /*
 |--------------------------------------------------------------------------
