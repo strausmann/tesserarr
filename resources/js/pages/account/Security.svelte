@@ -141,6 +141,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let problemNote = $state<HTMLParagraphElement>();
     let editing = $state<Passkey | null>(null);
     let editOpen = $state(false);
+    let editProblem = $state('');
     let newName = $state('');
 
     const when = (iso: string | null) =>
@@ -183,6 +184,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function edit(passkey: Passkey): void {
         editing = passkey;
         newName = passkey.name;
+        editProblem = '';
         editOpen = true;
     }
 
@@ -201,7 +203,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         router.patch(
             `/user/passkeys/${target.id}`,
             { name: newName.trim() },
-            { preserveScroll: true, onSuccess: () => (editOpen = false) },
+            {
+                preserveScroll: true,
+                onSuccess: () => (editOpen = false),
+                onError: (refused) =>
+                    (editProblem = refused.name ?? refused.confirmation ?? ''),
+            },
         );
     }
 
@@ -219,6 +226,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         router.delete(`/user/passkeys/${target.id}`, {
             preserveScroll: true,
             onSuccess: () => (editOpen = false),
+            // Said in the dialog that asked: the page behind it cannot be reached while it is open.
+            onError: (refused) =>
+                (editProblem =
+                    refused.login_method ?? refused.confirmation ?? ''),
         });
     }
 </script>
@@ -359,6 +370,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <TotpSetup bind:open={totpOpen} replace={totpReplace} ondone={totpDone} />
 
 <Dialog bind:open={editOpen} title={editing?.name ?? ''}>
+    {#if editProblem}
+        <p class="tr-error" role="alert">{editProblem}</p>
+    {/if}
     <form class="flex flex-col gap-4" onsubmit={rename}>
         <Field
             purpose="name"

@@ -248,6 +248,40 @@ describe('Passkeys in My account', () => {
         );
     });
 
+    it.each([
+        ['removal', 'login_method'],
+        ['new name', 'name'],
+    ])(
+        'says in the dialog why the server refused the %s',
+        async (what, key) => {
+            await render();
+            button('account.passkeys.edit').click();
+            await settle();
+            if (what === 'removal') {
+                button('account.passkeys.remove').click();
+            } else {
+                document
+                    .querySelector<HTMLInputElement>(
+                        'dialog input, [role="dialog"] input',
+                    )!
+                    .form!.requestSubmit();
+            }
+            await settle();
+            const options = (
+                what === 'removal'
+                    ? inertia.router.delete.mock.calls.at(-1)![1]
+                    : inertia.router.patch.mock.calls.at(-1)![2]
+            ) as { onError: (errors: Record<string, string>) => void };
+            options.onError({ [key]: 'said by the server' });
+            flushSync();
+
+            const alert = document.querySelector(
+                'dialog [role="alert"], [role="dialog"] [role="alert"]',
+            );
+            expect(alert?.textContent).toBe('said by the server');
+        },
+    );
+
     it('removes a passkey after the confirmation, and not without it', async () => {
         await render();
         button('account.passkeys.edit').click();
