@@ -286,6 +286,14 @@ precedence = "override"
 SPDX-FileCopyrightText = "2023-present Scalar"
 SPDX-License-Identifier = "MIT"
 
+# Third-party: DoNotEmit.txt of the Unicode Character Database, unchanged, the
+# fixture the table of app/Identity/DoNotEmit.php is held to.
+[[annotations]]
+path = "tests/Fixtures/unicode/DoNotEmit.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Unicode, Inc."
+SPDX-License-Identifier = "Unicode-3.0"
+
 # Raster icons drawn from the logo of the mockup canvas (docs/designs/0.1.0);
 # PNG and ICO carry no comment.
 [[annotations]]

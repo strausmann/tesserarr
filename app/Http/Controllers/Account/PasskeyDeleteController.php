@@ -9,11 +9,13 @@ namespace App\Http\Controllers\Account;
 
 use App\Http\Controllers\Controller;
 use App\Http\SelfService;
+use App\Identity\HostSessionGuard;
 use App\Identity\LastLoginMethodProtected;
 use App\Identity\LoginMethodGuard;
 use App\Models\User;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Passkeys\Actions\DeletePasskey;
 use Laravel\Passkeys\Contracts\PasskeyDeletedResponse;
 use Laravel\Passkeys\Passkey;
@@ -40,7 +42,10 @@ final class PasskeyDeleteController extends Controller
         abort_unless((int) $passkey->user_id === (int) $user->getKey(), 404);
 
         try {
-            $guard->assertKeepsOne($user, fn () => $delete($user, $passkey));
+            $guard->assertKeepsOne($user, function () use ($delete, $user, $passkey): void {
+                $delete($user, $passkey);
+                HostSessionGuard::replaceRememberOf(Auth::guard('web'), $user);
+            });
         } catch (LastLoginMethodProtected) {
             return UnlinkIdentityController::lastMethod($request);
         }

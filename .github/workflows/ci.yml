@@ -774,7 +774,7 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: |
           docker run --rm --entrypoint sh "$IMAGE" -c \
-            'test -s /app/LICENSE && grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" /app/LICENSE && test -s /app/LICENSES/MIT.txt'
+            'test -s /app/LICENSE && grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" /app/LICENSE && test -s /app/LICENSES/MIT.txt && test -s /app/LICENSES/Unicode-3.0.txt && grep -q "UNICODE LICENSE V3" /app/THIRD_PARTY_NOTICES'
 
       # THIRD_PARTY_NOTICES as the image has it (read inside the image, with its PHP):
       # present, and naming every Composer package that is in the image's vendor/ (the

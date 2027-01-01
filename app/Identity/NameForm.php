@@ -49,13 +49,33 @@ final class NameForm
 
     private const SKIN_TONE = '/\A[\x{1F3FB}-\x{1F3FF}]\z/u';
 
+    private const BLACK_FLAG = "\u{1F3F4}";
+
+    /**
+     * The flags of subdivisions that are drawn as such (RGI), England, Scotland and Wales: the six tag characters
+     * after a black flag, the closing U+E007F among them.
+     */
+    private const FLAGS = [
+        "\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+        "\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}",
+        "\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}",
+    ];
+
+    private const FLAG_LENGTH = 6;
+
+    /**
+     * Bytes up to which a text is normalised. ICU orders a long run of combining marks in quadratic time, and every
+     * name and address this instance stores is far shorter: a longer text is left as it is, for a rule to refuse.
+     */
+    public const LONGEST_NORMALISED = 4096;
+
     /** Canonical_Combining_Class of a virama (RFC 5892, appendix A). */
     private const VIRAMA = 9;
 
     /**
      * Does a display name carry a character nobody sees that its writing does not need? Emoji sequences
-     * (U+FE0F, the zero-width joiner inside them, keycaps) and the joiners where RFC 5892 allows them are
-     * needed; anything alone or piled up is not. Usernames stay strict: hasInvisible(). Also true for text
+     * (U+FE0F, the zero-width joiner inside them, keycaps, the tags of the three subdivision flags) and the
+     * joiners where RFC 5892 allows them are needed; anything alone or piled up is not. Usernames stay strict: hasInvisible(). Also true for text
      * that is no UTF-8.
      */
     public static function hasHidden(string $name): bool
@@ -86,6 +106,7 @@ final class NameForm
     private static function hidden(array $chars): array
     {
         $hidden = [];
+        $flags = self::flagTags($chars);
         foreach ($chars as $i => $char) {
             if (preg_match(self::INVISIBLE, $char) === 0) {
                 continue;
@@ -94,7 +115,7 @@ final class NameForm
                 self::EMOJI_SELECTOR => self::selects($chars, $i),
                 self::ZWJ => self::afterVirama($chars, $i) || self::joinsEmoji($chars, $i),
                 self::ZWNJ => self::afterVirama($chars, $i) || self::breaksCursive($chars, $i),
-                default => false,
+                default => isset($flags[$i]),
             };
             if (! $needed) {
                 $hidden[$i] = true;
@@ -102,6 +123,27 @@ final class NameForm
         }
 
         return $hidden;
+    }
+
+    /**
+     * The indexes of the tag characters that spell one of FLAGS behind a black flag; any other tag is text nobody
+     * sees. One pass over the name, a few characters looked at for each black flag.
+     *
+     * @param  list<string>  $chars
+     * @return array<int, true>
+     */
+    private static function flagTags(array $chars): array
+    {
+        $tags = [];
+        foreach ($chars as $i => $char) {
+            if ($char === self::BLACK_FLAG && in_array(implode('', array_slice($chars, $i + 1, self::FLAG_LENGTH)), self::FLAGS, true)) {
+                for ($at = 1; $at <= self::FLAG_LENGTH; $at++) {
+                    $tags[$i + $at] = true;
+                }
+            }
+        }
+
+        return $tags;
     }
 
     /**
@@ -263,7 +305,12 @@ final class NameForm
      */
     public static function lookAlikeOf(string $name, iterable $taken, bool $ignoreAccents = false): ?string
     {
-        $fold = fn (string $written): string => $ignoreAccents ? self::withoutAccents($written) : $written;
+        // The two ways to write a sequence of DoNotEmit are one name, before an accent is taken off it.
+        $fold = function (string $written) use ($ignoreAccents): string {
+            $written = DoNotEmit::written($written);
+
+            return $ignoreAccents ? self::withoutAccents($written) : $written;
+        };
         $checker = new Spoofchecker;
         $writings = self::writingsOf($fold($name));
         // Two plain names are compared by their skeletons, without asking ICU for every pair: that takes about
@@ -302,6 +349,10 @@ final class NameForm
     /** NFKC, every run of white space one space, none at the ends. Invisible characters stay, for a rule to refuse. */
     public static function normalised(string $name): string
     {
+        $spaced = trim(preg_replace('/[\s\p{Z}]+/u', ' ', $name) ?? $name);
+        if (strlen($spaced) > self::LONGEST_NORMALISED) {
+            return $spaced;
+        }
         $form = Normalizer::normalize($name, Normalizer::FORM_KC);
         $name = $form === false ? $name : $form;
 

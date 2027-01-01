@@ -31,6 +31,8 @@ Ein Konto ohne Faktor, das keinen braucht, wird nie gefragt.
   zählen nur mit dem eigenen Faktor des Kontos, bis er einmal nachgewiesen wurde.
 - Eine Anmeldung über „Angemeldet bleiben“ beginnt ohne zweiten Faktor: Ein Konto, das einen hat oder braucht, wird
   erneut gefragt.
+- Wird ein Passkey oder die Authenticator-App entfernt, endet jedes „Angemeldet bleiben“ des Kontos. Der Browser,
+  in dem du entfernst, behält seines, falls er es hatte; offene Sitzungen bleiben.
 
 ## Die Tür
 

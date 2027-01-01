@@ -23,13 +23,14 @@ final class DisplayName implements ValidationRule
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if (! is_string($value) || NameForm::hasHidden($value)) {
-            $fail('validation.display_name.format')->translate();
+        // The length first: nothing longer than a name is looked at character by character.
+        if (is_string($value) && mb_strlen($value) > self::MAX) {
+            $fail('validation.display_name.length')->translate(['max' => self::MAX]);
 
             return;
         }
-        if (mb_strlen($value) > self::MAX) {
-            $fail('validation.display_name.length')->translate(['max' => self::MAX]);
+        if (! is_string($value) || NameForm::hasHidden($value)) {
+            $fail('validation.display_name.format')->translate();
         }
     }
 }

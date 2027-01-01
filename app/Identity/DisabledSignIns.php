@@ -61,6 +61,7 @@ final class DisabledSignIns
         private readonly LoginMethodGuard $guard,
         private readonly ConcurrencyBarrier $barrier,
         private readonly RecoveryRejectedNotice $rejectedNotice,
+        private readonly WaitingRecovery $waiting,
     ) {}
 
     /** Is the password switched off? A switched-off password counts as none, everywhere (User::hasPassword()). */
@@ -105,17 +106,7 @@ final class DisabledSignIns
      */
     public function pending(User $user): ?array
     {
-        $pending = $user->recovery_pending;
-        if ($pending === null) {
-            return null;
-        }
-        $there = match ($pending['way']) {
-            self::PASSWORD => $user->password !== null,
-            self::IDENTITY => $this->db->table('identities')->where('id', $pending['id'])->where('user_id', $user->getKey())->exists(),
-            default => false,
-        };
-
-        return $there ? $pending : null;
+        return $this->waiting->of($user);
     }
 
     /** The new way is gone or was replaced: nothing waits any more. */

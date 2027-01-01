@@ -13,7 +13,9 @@ Jede Person, die Tesserarr nutzt, hat ein Konto. Neue Konten entstehen nur über
   wird. `Max` und `max` sind derselbe Name. Jeder kann seinen eigenen Benutzernamen unter *Konto* ändern; die Änderung
   wird protokolliert.
   Ein neuer Benutzername trägt keine Kombinationszeichen einer anderen Schrift, und ein Name, der sich von einem
-  vorhandenen nur durch Akzente unterscheidet (`josé` neben `jose`), gilt als vergeben. Bestehende Konten behalten
+  vorhandenen nur durch Akzente unterscheidet (`josé` neben `jose`), gilt als vergeben. Manche Schriften erlauben zwei
+  Eingaben für dasselbe Zeichenbild; Tesserarr speichert die von Unicode bevorzugte, und die Anmeldung gelingt mit
+  beiden. Bestehende Konten behalten
   ihren Namen.
 - **Anzeigename.** Der Name, den andere sehen. Emoji und die Verbinder, die eine Schrift braucht, sind erlaubt;
   Steuerzeichen und andere unsichtbare Zeichen werden abgelehnt.

@@ -20,7 +20,9 @@ class ProfileUpdateRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         if (is_string($this->input('username'))) {
-            $this->merge(['username' => Username::normalise($this->input('username'))]);
+            // The name the account has already stays as it is stored, also one of before sequences were written over.
+            $typed = Username::asTyped($this->input('username'));
+            $this->merge(['username' => $typed === $this->user()?->username ? $typed : Username::normalise($typed)]);
         }
 
         if (is_string($this->input('display_name'))) {
