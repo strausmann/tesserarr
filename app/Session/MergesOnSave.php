@@ -34,7 +34,7 @@ trait MergesOnSave
 
     private const WRITE_ATTEMPTS = 3;
 
-    /** How long a request that arrives with the id of a destroyed session is answered without a cookie. */
+    /** How long the id of a destroyed session counts as just ended. */
     private const LATE_SECONDS = 60;
 
     /** @var array<array-key, mixed> what was stored when this request last read or wrote it */
@@ -43,8 +43,8 @@ trait MergesOnSave
     /** The id whose stored data this request carries; null for a session that was never read from storage. */
     private ?string $origin = null;
 
-    /** An id that was destroyed just before this request came with it. */
-    private ?string $late = null;
+    /** The request arrived with an id that was destroyed just before. */
+    private bool $late = false;
 
     /** The request carries data of a session somebody else ended. */
     private bool $orphaned = false;
@@ -75,6 +75,19 @@ trait MergesOnSave
     public function tokenReplaced(): bool
     {
         return $this->tokenReplaced;
+    }
+
+    /** True after start() when the request came with the id of a session that just ended; it read nothing. */
+    public function startedEnded(): bool
+    {
+        return $this->late;
+    }
+
+    /** The empty session of such a request goes on under a new id: the old one is not written again. */
+    public function startAfresh(): void
+    {
+        $this->setId(null);
+        $this->late = false;
     }
 
     public function flush()
@@ -122,7 +135,7 @@ trait MergesOnSave
         $this->orphaned = false;
         $this->ended = false;
         $this->tokenReplaced = false;
-        $this->late = $data === [] && $this->endedSince($id) <= self::LATE_SECONDS ? $id : null;
+        $this->late = $data === [] && $this->endedSince($id) <= self::LATE_SECONDS;
 
         return $data;
     }
@@ -132,7 +145,7 @@ trait MergesOnSave
         $id = (string) $this->getId();
         $mine = $this->normalised($this->attributes);
         $this->tokenReplaced = false;
-        $this->ended = $this->orphaned || $this->late === $id;
+        $this->ended = $this->orphaned;
         if ($this->ended) {
             return;
         }

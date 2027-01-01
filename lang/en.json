@@ -2067,5 +2067,6 @@
     "The provided password was incorrect.": "The provided password was incorrect.",
     "The provided two factor recovery code was invalid.": "The provided two factor recovery code was invalid.",
     "password.hide": "Hide password",
-    "password.show": "Show password"
+    "password.show": "Show password",
+    "session.replaced": "The sign-in changed while this was being sent, so nothing was done. Try again; if it keeps failing, reload the page."
 }

@@ -2067,5 +2067,6 @@
     "The provided password was incorrect.": "Das Passwort ist falsch.",
     "The provided two factor recovery code was invalid.": "Der Wiederherstellungscode ist ungültig.",
     "password.hide": "Passwort verbergen",
-    "password.show": "Passwort anzeigen"
+    "password.show": "Passwort anzeigen",
+    "session.replaced": "Während des Sendens hat sich die Anmeldung geändert, deshalb ist nichts passiert. Bitte noch einmal versuchen; klappt es nicht, die Seite neu laden."
 }

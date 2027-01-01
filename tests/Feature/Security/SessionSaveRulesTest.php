@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 use App\Session\MergingEncryptedStore;
 use App\Session\MergingStore;
+use Illuminate\Auth\SessionGuard;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Session\DatabaseSessionHandler;
 use Illuminate\Session\EncryptedStore;
@@ -179,34 +181,32 @@ it('stores and names a new session', function () {
     expect($named)->not->toBeNull()->and(loadedSession($named)->get('a'))->toBe(1);
 });
 
-it('answers a late request with the id of a destroyed session without a cookie or a token', function () {
+it('gives a request with the id of a destroyed session a new one under a new id', function () {
     useSessionStorage();
     $id = savedSession(['login_web_x' => 1]);
     $confirming = loadedSession($id);
     $confirming->migrate(true);
     $confirming->save();
 
-    [$cookies, $named] = requestWith($id, fn () => null);
+    [, $named] = requestWith($id, fn ($session) => $session->put('a', 1));
 
-    expect($named)->toBeNull()
-        ->and(array_map(fn (Cookie $cookie) => $cookie->getName(), $cookies))->not->toContain('XSRF-TOKEN')
-        ->and(loadedSession($id)->all())->not->toHaveKey('_previous');
+    expect($named)->not->toBeNull()->not->toBe($id)
+        ->and(loadedSession($named)->get('a'))->toBe(1)
+        ->and(loadedSession($named)->get('login_web_x'))->toBeNull()
+        ->and(DB::table('sessions')->where('id', $id)->exists())->toBeFalse();
 });
 
-it('lets a request with a dead id sign in, and starts afresh with it a minute later', function () {
+it('does not end a session because of the note of a destroyed id a minute later', function () {
     useSessionStorage();
     $id = savedSession(['a' => 1]);
     $gone = loadedSession($id);
     $gone->invalidate();
     $gone->save();
 
-    [, $signedIn] = requestWith($id, fn ($session) => $session->regenerate(true));
-    expect($signedIn)->not->toBeNull()->and($signedIn)->not->toBe($id);
-
     $this->travel(61)->seconds();
     [, $fresh] = requestWith($id, fn ($session) => $session->put('flow', 1));
-    // The note of the destroyed id must not end the session that came after it.
     [, $again] = requestWith($id, fn () => null);
+
     expect($fresh)->toBe($id)->and($again)->toBe($id)->and(loadedSession($id)->get('flow'))->toBe(1);
 });
 
@@ -481,4 +481,13 @@ it('notices when the framework changes a part the merge replaces', function (str
     [DatabaseSessionHandler::class, 'performUpdate', 'af2204d40027c238'],
     [DatabaseSessionHandler::class, 'getDefaultPayload', '0c79d67e1665c2cf'],
     [DatabaseSessionHandler::class, 'expired', '2a6cdb358461bcbc'],
+    [DatabaseSessionHandler::class, 'write', 'a3318926571a6062'],
+    [DatabaseSessionHandler::class, 'destroy', '6b0517bd5b2a46fb'],
+    [DatabaseSessionHandler::class, 'performInsert', '6ce0b6fd0745616f'],
+    [SessionGuard::class, 'updateSession', '9d095546633f2005'],
+    [StartSession::class, 'storeCurrentUrl', '736eefc99f59f623'],
+    [StartSession::class, 'addCookieToResponse', 'f4a166fe35b3c613'],
+    [StartSession::class, 'getCookieExpirationDate', '1ef372b4721bd188'],
+    // The cookie StartSession names itself.
+    [PreventRequestForgery::class, 'newCookie', '87164d4005dce4df'],
 ]);

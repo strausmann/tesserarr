@@ -74,7 +74,7 @@ export function authorizeChannel(
     callback: (error: Error | null, data: AuthData | null) => void,
 ): void {
     const token = xsrfToken();
-    appFetch('/broadcasting/auth', {
+    const request: RequestInit = {
         method: 'POST',
         credentials: 'same-origin',
         headers: {
@@ -87,7 +87,9 @@ export function authorizeChannel(
             socket_id: params.socketId,
             channel_name: params.channelName,
         }).toString(),
-    })
+    };
+    // A subscription in the background: nothing to tell anybody when it is refused.
+    appFetch('/broadcasting/auth', request, undefined, false)
         .then((response) => {
             // Signed out, locked or a right taken away: the server closed the socket, and now refuses the channel.
             // Kept pages may not be shown from the history any more.

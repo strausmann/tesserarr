@@ -63,7 +63,8 @@ final class E2eLoginController extends Controller
             return $locked;
         });
 
-        Auth::login($user);
+        // `?remember=1` for the specs about what "remember me" does (e2e/session-replaced.spec.ts).
+        Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
         // The specs share one account per role and one address, and the counters of `throttle:N,M,<counter>` are
         // kept per person for a minute: what an earlier spec used up must not make this one answer 429 (live-status:
