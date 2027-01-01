@@ -318,12 +318,11 @@ it('leaves the test address nowhere in plain text, base64 or decoded session dat
     expect(array_filter(SessionDecoder::sessions(), fn (array $session) => isset($session['errors']['default']['messages']['email'])))->not->toBe([]);
     $ledger->check('invalid address typed');
 
-    // The same kind of failure on a field that is flashed back on purpose: the stored session must not hold it readable.
+    // The same kind of failure beside a display name: no input goes into the session.
     $name = $ledger->displayName('validation error beside a display name');
     sweepSameBrowser();
     test()->patch('/settings/profile', ['username' => 'not allowed@', 'display_name' => $name])->assertSessionHasErrors();
-    // The form shows the name again, so the session holds it once decoded (that is what the decoded search must allow) ...
-    expect(array_filter(SessionDecoder::sessions(), fn (array $session) => ($session['_old_input']['display_name'] ?? null) === $name))->not->toBe([]);
+    expect(SessionDecoder::find($name))->toBe([]);
     $ledger->check('invalid profile form');
 
     // An address that reaches a logger in spite of the code never handing one over (a message of a library, an

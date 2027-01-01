@@ -22,6 +22,9 @@ final class RecipientKey
     /** A public key block is a few kilobytes; larger input is refused before parsing. */
     public const MAX_BYTES = 65536;
 
+    /** The body limit of a route that takes such a key: the key with its line breaks and slashes escaped in JSON. */
+    public const BODY_LIMIT = 81_920;
+
     private function __construct(
         #[SensitiveParameter] public readonly string $armored,
         public readonly string $fingerprint,

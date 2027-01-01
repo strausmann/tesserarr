@@ -35,6 +35,9 @@ if (app(InstanceRole::class) === InstanceRole::Central) {
     // The database cache keeps an expired row until the same key is read again (App\Support\ExpiredCacheRows): folder names
     // of an instance are meant for 30 seconds, the records of the mails a send began for (MailSendLedger) for 30 days.
     Schedule::call(fn () => app(ExpiredCacheRows::class)->prune())->name('cache-prune-expired')->everyMinute()->withoutOverlapping(10);
+    // Expired sessions go on a schedule and not only by the lottery of a request (config/session.php), which may not
+    // come for a long time on a quiet instance, or only rarely between many requests.
+    Schedule::call(fn () => app('session')->driver()->getHandler()->gc((int) config('session.lifetime') * 60))->name('session-prune-expired')->everyTenMinutes()->withoutOverlapping(10);
     // Failed jobs are pruned before the record of their mail expires: a mail that failed is looked at within
     // that time (the self-test warns for 7 days), and `queue:retry` after it would send without the record of the first attempt.
     // Only where failed jobs are kept: the null driver cannot prune and the command would fail every night.

@@ -42,6 +42,7 @@ use App\Identity\Header\HeaderLoginController;
 use App\Identity\Oidc\OidcLoginController;
 use App\Identity\Oidc\OidcProviderLogos;
 use App\Identity\Plex\PlexLoginController;
+use App\Mail\RecipientKey;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Support\Facades\Route;
 use Scalar\Controllers\ScalarController;
@@ -120,7 +121,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('account/email/resend', [AccountController::class, 'resendEmail'])->defaults('audited', true)->name('account.email.resend');
     // The key decides whether mail to the account is encrypted: a security
     // change, confirmed with a fresh second factor (task 11).
-    Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->middleware(['confirmed:pgp_key', 'throttle:10,1,account.pgp-key'])->defaults('audited', true)->name('account.pgp-key');
+    Route::put('account/pgp-key', [PgpKeyController::class, 'update'])->middleware(['confirmed:pgp_key', 'throttle:10,1,account.pgp-key'])->middleware(LimitRequestBody::ALIAS.':'.RecipientKey::BODY_LIMIT)->defaults('audited', true)->name('account.pgp-key');
     Route::delete('account/pgp-key', [PgpKeyController::class, 'destroy'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key.destroy');
     // Lifts the hold a restore put on mail without a key (ADR-0034); it lets mail go out unencrypted, so it counts as a key change.
     Route::delete('account/pgp-key/hold', [PgpKeyController::class, 'release'])->middleware('confirmed:pgp_key')->defaults('audited', true)->name('account.pgp-key.hold.destroy');
