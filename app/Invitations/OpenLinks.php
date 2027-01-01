@@ -11,6 +11,7 @@ use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The open invitation links an event ends (ADR-0030): which they are, how
@@ -37,6 +38,28 @@ final class OpenLinks
     {
         return Invitation::query()->open()
             ->whereRaw("created_by_actor->>'type' = ? and created_by_actor->>'id' = ? and created_by_actor->>'label' = ?", [Actor::TOKEN, (string) $ownerId, (string) $tokenId]);
+    }
+
+    /**
+     * The same count for many accesses at once.
+     *
+     * @param  list<int>  $tokenIds
+     * @return array<string, int> keyed "<owner id>:<token id>"
+     */
+    public function countByTokens(array $tokenIds): array
+    {
+        if ($tokenIds === []) {
+            return [];
+        }
+
+        return Invitation::query()->open()
+            ->whereRaw("created_by_actor->>'type' = ?", [Actor::TOKEN])
+            ->whereIn(DB::raw("created_by_actor->>'label'"), array_map(strval(...), $tokenIds))
+            ->selectRaw("created_by_actor->>'id' as owner, created_by_actor->>'label' as token, count(*) as links")
+            ->groupBy(DB::raw('1'), DB::raw('2'))
+            ->toBase()->get()
+            ->mapWithKeys(fn (object $row) => [$row->owner.':'.$row->token => (int) $row->links])
+            ->all();
     }
 
     /** @return Builder<Invitation> the open recovery links that open the account */

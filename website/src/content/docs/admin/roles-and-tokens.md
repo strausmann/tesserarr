@@ -75,6 +75,9 @@ to `GET /api/v1/me`. That call names the token's owner and what the token may do
 SHA-256 hash: the token is not in the page, the session, the log or the audit log. Every token starts with `tsr_`, so
 secret scanners recognise one that was pasted where it does not belong.
 
+An account holds at most 100 tokens that still work; expired ones do not count. Revoke one to make room. The list is
+shown 50 at a time, newest first.
+
 The list shows each token's permissions, when it was last used and when it expires. Revoking one asks once more; the
 token stops working with the next request. With `tokens.manage_all` the page lists the tokens of every account with
 their owner, and you can revoke any of them; you still create tokens only for yourself.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Broadcasting\SatelliteStatusAnnouncer;
 use App\Indexing\IndexSchedule;
+use App\Invitations\InvitationPruner;
 use App\Mail\MailSendLedger;
 use App\Runtime\InstanceRole;
 use App\Satellites\SatelliteJobs;
@@ -32,6 +33,8 @@ if (app(InstanceRole::class) === InstanceRole::Central) {
     // The audit entries older than audit.retention_days (App\Audit\AuditPruner, ADR-0021), once a day in the night;
     // an unclear period deletes nothing. The lock is released after 60 minutes, so a crashed run does not block the next day.
     Schedule::command('tesserarr:audit:prune')->dailyAt('03:17')->withoutOverlapping(60);
+    // Invitations that ended long ago (App\Invitations\InvitationPruner), once a day in the night.
+    Schedule::call(fn () => app(InvitationPruner::class)->prune())->name('invitations-prune')->dailyAt('03:27')->withoutOverlapping(10);
     // The database cache keeps an expired row until the same key is read again (App\Support\ExpiredCacheRows): folder names
     // of an instance are meant for 30 seconds, the records of the mails a send began for (MailSendLedger) for 30 days.
     Schedule::call(fn () => app(ExpiredCacheRows::class)->prune())->name('cache-prune-expired')->everyMinute()->withoutOverlapping(10);

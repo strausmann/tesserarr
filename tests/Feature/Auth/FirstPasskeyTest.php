@@ -18,6 +18,7 @@ use App\Invitations\InvitationService;
 use App\Invitations\InvitationStore;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
+use App\Mfa\StorePasskeyForLiveSession;
 use App\Models\User;
 use App\Settings\Settings;
 use Illuminate\Support\Facades\DB;
@@ -233,6 +234,21 @@ it('binds the new factor of a recovery invitation only on completion', function 
     expect($owner->passkeys()->count())->toBe(1)
         ->and(User::query()->count())->toBe(1);
     $this->assertAuthenticatedAs($owner);
+});
+
+it('recovers with a new passkey although the account holds as many as it may', function () {
+    $owner = User::factory()->create(['username' => 'lost']);
+    for ($i = 0; $i < StorePasskeyForLiveSession::MAX_PASSKEYS; $i++) {
+        DB::table('passkeys')->insert(['user_id' => $owner->id, 'name' => 'p'.$i, 'credential_id' => rtrim(base64_encode('passkey-'.$i), '='), 'credential' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+    }
+    $token = app(InvitationService::class)->issue(Actor::cli('test'), InvitationKind::Recovery, $owner)->plainToken;
+    $invitation = reserveInvitation($token);
+    $options = $this->getJson("/invite/{$invitation}/passkey/options")->assertOk()->json('options');
+
+    $this->postJson("/invite/{$invitation}/passkey", ['name' => 'New phone', 'credential' => (new VirtualAuthenticator)->register($options)])->assertOk();
+
+    $this->assertAuthenticatedAs($owner);
+    expect($owner->passkeys()->where('name', 'New phone')->whereNull('disabled_at')->exists())->toBeTrue();
 });
 
 it('rejects the first-passkey route with another session’s reservation', function () {

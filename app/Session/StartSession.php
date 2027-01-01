@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace App\Session;
 
+use App\Http\Middleware\LimitNewSessions;
 use Closure;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
@@ -23,6 +24,15 @@ use Symfony\Component\HttpFoundation\Response;
  * - A background request sends the cookies only when the id or the token changed, so a late answer cannot put an
  *   old one back. Once a lifetime it sends them anyway, and every cookie lives two lifetimes: a page that only
  *   reloads is signed out no sooner than its session ends on the server.
+ *
+ * And for what a visitor without a sign-in can make the server keep:
+ *
+ * - One address starts at most LimitNewSessions::PER_MINUTE sessions (429 beyond). What counts is a request that finds
+ *   nothing stored and so makes a row: without a cookie, with the cookie of a session that just ended, or of one
+ *   that is gone. A browser whose session is there does not count, so a household or a proxy behind one address is
+ *   not slowed down.
+ * - A visitor's page to go back to is kept without its query, and the page to open after the sign-in only up to
+ *   PREVIOUS_URL_BYTES.
  */
 final class StartSession extends FrameworkStartSession
 {
@@ -48,6 +58,9 @@ final class StartSession extends FrameworkStartSession
             }
             $merging->startAfresh();
         }
+        if ($merging?->startedEmpty()) {
+            LimitNewSessions::count($request);
+        }
         $token = $session->token();
 
         $this->collectGarbage($session);
@@ -56,6 +69,7 @@ final class StartSession extends FrameworkStartSession
         $response = $next($request);
 
         $this->storeCurrentUrl($request, $session);
+        $this->boundIntendedUrl($session);
 
         $sends = $merging === null || ! $background || $this->needsCookies($request, $session, $token);
         if ($merging !== null && $sends) {
@@ -97,6 +111,9 @@ final class StartSession extends FrameworkStartSession
         if (strlen($request->fullUrl()) <= self::PREVIOUS_URL_BYTES) {
             parent::storeCurrentUrl($request, $session);
         }
+        if ($request->user() === null && $session->previousUrl() === $request->fullUrl()) {
+            $session->setPreviousUrl($request->url());
+        }
     }
 
     protected function getCookieExpirationDate()
@@ -106,6 +123,20 @@ final class StartSession extends FrameworkStartSession
         return $expires instanceof \DateTimeInterface
             ? \DateTimeImmutable::createFromInterface($expires)->modify('+'.$this->getSessionLifetimeInSeconds().' seconds')
             : $expires;
+    }
+
+    private function boundIntendedUrl(Session $session): void
+    {
+        $intended = $session->get('url.intended');
+        if (! is_string($intended) || strlen($intended) <= self::PREVIOUS_URL_BYTES) {
+            return;
+        }
+        $path = explode('?', $intended, 2)[0];
+        if (strlen($path) <= self::PREVIOUS_URL_BYTES) {
+            $session->put('url.intended', $path);
+        } else {
+            $session->forget('url.intended');
+        }
     }
 
     private function needsCookies(Request $request, Session $session, ?string $token): bool

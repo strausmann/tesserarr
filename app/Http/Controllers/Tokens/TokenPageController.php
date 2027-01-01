@@ -16,9 +16,11 @@ use App\Http\Controllers\Controller;
 use App\Http\SelfService;
 use App\Invitations\OpenLinks;
 use App\Models\User;
+use App\Support\PageParameter;
 use App\Tokens\TokenRevoker;
 use App\Tokens\TokenView;
 use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -30,11 +32,14 @@ use Laravel\Sanctum\PersonalAccessToken;
  * with `tokens.manage_all` every token with its owner (admin/Tokens). The
  * form issues through the session API (Api\App\TokenController), so the new
  * token travels in one JSON answer and never in a page, the session or the
- * browser history.
+ * browser history. The list is shown a page at a time, newest first: every
+ * token stays reachable and can be revoked, however many there are.
  */
 #[SelfService]
 final class TokenPageController extends Controller
 {
+    public const PER_PAGE = 50;
+
     public function __construct(
         private readonly Authorizer $authorizer,
         private readonly RoleGuard $guard,
@@ -42,7 +47,7 @@ final class TokenPageController extends Controller
         private readonly TokenRevoker $revoker,
     ) {}
 
-    public function __invoke(#[CurrentUser] User $user): Response
+    public function __invoke(Request $request, #[CurrentUser] User $user): Response
     {
         $all = $this->allows($user, Permission::TokensManageAll);
 
@@ -51,7 +56,9 @@ final class TokenPageController extends Controller
         if (! $all) {
             $query->where('tokenable_id', $user->getKey());
         }
-        $tokens = $query->get(['id', 'tokenable_type', 'tokenable_id', 'name', 'abilities', 'last_used_at', 'expires_at', 'created_at']);
+        $total = (clone $query)->count();
+        $page = $query->paginate(self::PER_PAGE, ['id', 'tokenable_type', 'tokenable_id', 'name', 'abilities', 'last_used_at', 'expires_at', 'created_at'], page: PageParameter::page($request->query('page'), $total, self::PER_PAGE), total: $total);
+        $tokens = $page->getCollection();
 
         $owners = User::query()
             ->whereIn('id', $tokens->where('tokenable_type', $user->getMorphClass())->pluck('tokenable_id')->unique())
@@ -60,15 +67,28 @@ final class TokenPageController extends Controller
 
         $grantable = $this->guard->grantableBy(Actor::user($user), $user);
 
+        $links = $this->links->countByTokens(array_values($tokens->map(fn (PersonalAccessToken $token) => (int) $token->getKey())->all()));
+        $mayRevoke = [];
+        foreach ($tokens->pluck('tokenable_id')->unique() as $owner) {
+            $mayRevoke[(int) $owner] = $this->revoker->mayRevokeInvitations(Actor::user($user), (int) $owner);
+        }
+
         return Inertia::render($all ? 'admin/Tokens' : 'account/Tokens', [
             'tokens' => $tokens->map(fn (PersonalAccessToken $token) => TokenView::of(
                 $token,
                 $user,
                 $owners->get((int) $token->getAttribute('tokenable_id')),
-                $this->revoker->mayRevokeInvitations(Actor::user($user), (int) $token->getAttribute('tokenable_id'))
-                    ? $this->links->issuedByToken((int) $token->getKey(), (int) $token->getAttribute('tokenable_id'))->count()
+                $mayRevoke[(int) $token->getAttribute('tokenable_id')]
+                    ? $links[$token->getAttribute('tokenable_id').':'.$token->getKey()] ?? 0
                     : 0,
             ))->values()->all(),
+            'pager' => [
+                'page' => $page->currentPage(),
+                'newer' => $page->previousPageUrl(),
+                'older' => $page->nextPageUrl(),
+                'shown' => $page->count(),
+                'total' => $total,
+            ],
             'grantable' => Permission::values($grantable),
             'administrative' => Permission::values(Permission::administrative()),
             'presets' => array_map(fn (TokenPreset $preset) => [
