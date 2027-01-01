@@ -44,6 +44,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let confirmRemove = $state(false);
     let confirmButton = $state<HTMLButtonElement>();
     let removeButton = $state<HTMLButtonElement>();
+    // A change the server refused for want of a confirmation is said where it was asked for.
+    let saveRefusal = $state('');
+    let removeRefusal = $state('');
+    let saveNote = $state<HTMLParagraphElement>();
+    let removeNote = $state<HTMLParagraphElement>();
 
     /** The focus follows the question and comes back when it is taken back. */
     async function ask(value: boolean): Promise<void> {
@@ -65,13 +70,22 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
+        saveRefusal = '';
         router.put(
             '/account/pgp-key',
             { pgp_public_key: armored },
             {
                 preserveScroll: true,
                 onSuccess: () => (armored = ''),
-                onFinish: () => (busy = false),
+                onError: (refused) =>
+                    (saveRefusal = refused.confirmation ?? ''),
+                onFinish: async () => {
+                    busy = false;
+                    if (saveRefusal) {
+                        await tick();
+                        saveNote?.scrollIntoView?.({ block: 'nearest' });
+                    }
+                },
             },
         );
     }
@@ -86,6 +100,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
+        removeRefusal = '';
         router.delete('/account/pgp-key', {
             preserveScroll: true,
             // The stored key and its buttons are gone; the field for the next one takes the focus.
@@ -93,9 +108,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 await tick();
                 document.getElementById('pgp-key')?.focus();
             },
-            onFinish: () => {
+            onError: (refused) => (removeRefusal = refused.confirmation ?? ''),
+            onFinish: async () => {
                 busy = false;
                 confirmRemove = false;
+                if (removeRefusal) {
+                    await tick();
+                    // The confirming button is gone; the one that opened the question takes the focus.
+                    removeButton?.focus({ preventScroll: true });
+                    removeNote?.scrollIntoView?.({ block: 'nearest' });
+                }
             },
         });
     }
@@ -158,6 +180,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         </div>
     {/if}
 
+    <!-- Outside the block above: the key may be gone by the time the answer is here. -->
+    {#if removeRefusal}
+        <p bind:this={removeNote} class="tr-error" role="alert">
+            {removeRefusal}
+        </p>
+    {/if}
+
     <form
         class="flex flex-col gap-3"
         onsubmit={(event) => {
@@ -198,5 +227,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         >
             {t('account.pgp.save')}
         </button>
+        {#if saveRefusal}
+            <p bind:this={saveNote} class="tr-error" role="alert">
+                {saveRefusal}
+            </p>
+        {/if}
     </form>
 </section>

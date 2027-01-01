@@ -183,6 +183,25 @@ describe('the notice after a recovery', () => {
         );
     });
 
+    it.each(['confirmation', 'login_method'])(
+        'says what the server says of a refused removal (%s), in sight',
+        async (key) => {
+            const scrolled = vi.fn();
+            Element.prototype.scrollIntoView = scrolled;
+            render(recovery());
+            named('account.recovery.remove')[1].click();
+            await settle();
+            const options = inertia.router.delete.mock.calls[0][1];
+            options.onError({ [key]: 'said by the server' });
+            await options.onFinish();
+            await settle();
+
+            const alert = document.querySelector('[role="alert"]')!;
+            expect(alert.textContent?.trim()).toBe('said by the server');
+            expect(scrolled.mock.contexts).toContain(alert);
+        },
+    );
+
     it('cannot be closed while something is switched off or waits', () => {
         render(recovery({ waiting: { method: 'password', name: null } }));
 

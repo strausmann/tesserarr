@@ -212,6 +212,43 @@ describe('the PGP key of an account', () => {
         expect(button('account.pgp.remove').disabled).toBe(false);
     });
 
+    it('says a save refused for want of a confirmation at the button, in sight', async () => {
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        await render({ fingerprint: null });
+        type(KEY);
+        field().form!.requestSubmit();
+        await settle();
+        const options = inertia.router.put.mock.calls[0][2];
+        options.onError({ confirmation: 'confirm again' });
+        await options.onFinish();
+        await settle();
+
+        const alert = field().form!.querySelector('[role="alert"]')!;
+        expect(alert.textContent?.trim()).toBe('confirm again');
+        expect(scrolled.mock.contexts).toContain(alert);
+        expect(field().value).toBe(KEY);
+    });
+
+    it('says a removal refused for want of a confirmation at its button, in sight', async () => {
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        await render({ fingerprint: FINGERPRINT });
+        button('account.pgp.remove').click();
+        await settle();
+        button('account.pgp.remove_confirm').click();
+        await settle();
+        const options = inertia.router.delete.mock.calls[0][1];
+        options.onError({ confirmation: 'confirm again' });
+        await options.onFinish();
+        await settle();
+
+        const alert = document.querySelector('[role="alert"]')!;
+        expect(alert.textContent?.trim()).toBe('confirm again');
+        expect(scrolled.mock.contexts).toContain(alert);
+        expect(document.activeElement).toBe(button('account.pgp.remove'));
+    });
+
     it('shows what the server says about the key, at the field', async () => {
         await render(
             { fingerprint: null },

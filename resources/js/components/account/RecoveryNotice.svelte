@@ -45,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let busy = $state(false);
     let failed = $state('');
     let heading = $state<HTMLHeadingElement>();
+    let failedNote = $state<HTMLParagraphElement>();
 
     function way(method: string, name: string | null): string {
         if (method === 'password') {
@@ -71,7 +72,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         preserveScroll: true,
         onSuccess: () => heading?.focus(),
         onError: (errors: Record<string, string>) =>
-            (failed = errors.recovery ?? t('account.recovery.failed')),
+            (failed =
+                errors.recovery ??
+                errors.confirmation ??
+                errors.login_method ??
+                t('account.recovery.failed')),
         onFinish: async () => {
             busy = false;
             if (failed) {
@@ -84,6 +89,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 ) {
                     pressed?.focus();
                 }
+                failedNote?.scrollIntoView?.({ block: 'nearest' });
             }
         },
     };
@@ -274,7 +280,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </li>
         </ul>
         {#if failed}
-            <p class="tr-field-error" role="alert">{failed}</p>
+            <p bind:this={failedNote} class="tr-field-error" role="alert">
+                {failed}
+            </p>
         {/if}
         {#if recovery.switched_off.length === 0 && recovery.waiting === null}
             <button

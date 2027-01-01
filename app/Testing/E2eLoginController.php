@@ -43,7 +43,8 @@ final class E2eLoginController extends Controller
      * account e2e/remove-account.spec.ts removes; it exists only while that spec runs. The recovered one is as a
      * recovery leaves an account (e2e/recovery-notice.spec.ts), again on every sign-in. The full one holds as many
      * passkeys as an account may (e2e/passkey-limit.spec.ts). The sole one signs in with its one passkey and nothing
-     * else: removing it is refused (e2e/refusals-in-sight.spec.ts).
+     * else: removing it is refused (e2e/refusals-in-sight.spec.ts). It has a stored key too, whose removal the same spec
+     * sends without the confirmation.
      */
     public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER, 'leaver' => Roles::USER, 'recovered' => Roles::USER, 'full' => Roles::USER, 'sole' => Roles::USER];
 
@@ -90,6 +91,7 @@ final class E2eLoginController extends Controller
             SessionAuthContext::proveSecondFactor($request->session(), $user);
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RenamePasskey, ProofKind::Passkey);
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RemovePasskey, ProofKind::Passkey);
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::PgpKey, ProofKind::Passkey);
         }
         // `?unproved=1` leaves the factor unproved, for the challenge itself (e2e/mfa-challenge.spec.ts).
         if (($role === 'operator' || $role === 'colleague') && ! $request->boolean('unproved')) {
@@ -159,10 +161,13 @@ final class E2eLoginController extends Controller
         }
     }
 
-    /** One passkey, the password switched off and no linked sign-in. */
+    /** One passkey, the password switched off, no linked sign-in, and a stored key nothing is ever sent to. */
     private function equipSole(User $user): void
     {
-        $user->forceFill(['password_disabled_at' => now()])->save();
+        $user->forceFill([
+            'password_disabled_at' => now(),
+            'pgp_public_key' => "-----BEGIN PGP PUBLIC KEY BLOCK-----\ne2e\n-----END PGP PUBLIC KEY BLOCK-----",
+        ])->save();
         $user->passkeys()->firstOrCreate(
             ['credential_id' => Base64UrlSafe::encodeUnpadded('e2e-sole-key')],
             ['name' => 'E2E Only Key', 'credential' => ['aaguid' => '00000000-0000-0000-0000-000000000000']],

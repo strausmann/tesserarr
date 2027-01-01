@@ -113,4 +113,57 @@ for (const viewport of [
         await expect(refusal).toHaveCount(1);
         await expect(refusal).toBeInViewport({ ratio: 1 });
     });
+
+    test(`a key removal whose confirmation was used up meanwhile is said in sight ${at}`, async ({
+        page,
+        context,
+    }) => {
+        await page.setViewportSize(viewport);
+        await page.goto('/_testing/login/sole');
+        await page.goto('/account');
+        const other = await context.newPage();
+        await other.goto('/account');
+        let usedUp = 0;
+        // Between the question and the request: the server says the confirmation is there, then a second tab
+        // spends it. Letting go of held mail needs the same one and changes nothing where none is held.
+        await page.route('**/confirmation/pgp_key', async (route) => {
+            const answer = await route.fetch();
+            expect(await answer.json()).toMatchObject({ confirmed: true });
+            usedUp = await other.evaluate(async () => {
+                const token = /XSRF-TOKEN=([^;]+)/.exec(document.cookie)![1]!;
+                const response = await fetch('/account/pgp-key/hold', {
+                    method: 'DELETE',
+                    headers: {
+                        'X-XSRF-TOKEN': decodeURIComponent(token),
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    redirect: 'manual',
+                });
+
+                return response.type === 'opaqueredirect' ? 1 : response.status;
+            });
+            await route.fulfill({ response: answer });
+        });
+
+        const remove = page.getByRole('button', {
+            name: 'Schlüssel entfernen',
+            exact: true,
+        });
+        await remove.click();
+        const confirm = page.getByRole('button', {
+            name: 'Entfernen, unverschlüsselt senden',
+        });
+        await confirm.evaluate((element) =>
+            element.scrollIntoView({ block: 'end' }),
+        );
+        await confirm.click();
+
+        const refusal = page.getByRole('alert');
+        await expect(refusal).toHaveCount(1);
+        // Not 1: a fraction of a pixel stays behind the edge where the page scrolls by whole pixels.
+        await expect(refusal).toBeInViewport({ ratio: 0.99 });
+        expect(usedUp).toBe(1);
+        // Nothing was removed.
+        await expect(remove).toBeFocused();
+    });
 }

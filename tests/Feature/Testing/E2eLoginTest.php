@@ -113,6 +113,7 @@ it('gives the sole account one passkey as its only way to sign in, once', functi
     $user = User::query()->sole();
     expect($user->passkeys()->count())->toBe(1)
         ->and($user->identities()->count())->toBe(0)
+        ->and($user->pgp_public_key)->not->toBeNull()
         ->and(app(LoginMethodGuard::class)->methods($user))->toBe(1);
 });
 

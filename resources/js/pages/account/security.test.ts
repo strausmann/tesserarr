@@ -435,6 +435,21 @@ describe('The authenticator app and the recovery codes in My account', () => {
         );
     });
 
+    it('says why new codes were refused for want of a confirmation', async () => {
+        await render([laptop], withApp);
+        button('account.codes.new').click();
+        await settle();
+        const options = inertia.router.post.mock.calls[0]![2] as {
+            onError: (errors: Record<string, string>) => void;
+        };
+        options.onError({ confirmation: 'confirm again' });
+        await settle();
+
+        expect(
+            document.querySelector('[role="alert"]')?.textContent?.trim(),
+        ).toBe('confirm again');
+    });
+
     it('offers no codes to an account without a second factor', async () => {
         await render([], {
             recovery: { remaining: 0, exists: false, total: 10 },

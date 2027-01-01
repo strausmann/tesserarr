@@ -23,6 +23,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let confirmButton = $state<HTMLButtonElement>();
     let releaseButton = $state<HTMLButtonElement>();
     let message = $state<HTMLParagraphElement>();
+    // A release the server refused for want of a confirmation is said where it was asked for.
+    let refusal = $state('');
+    let refusalNote = $state<HTMLParagraphElement>();
 
     function toKeyField(): void {
         document.getElementById('pgp-key')?.focus();
@@ -44,6 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
+        refusal = '';
         router.delete('/account/pgp-key/hold', {
             preserveScroll: true,
             onSuccess: async () => {
@@ -51,9 +55,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 await tick();
                 message?.focus();
             },
-            onFinish: () => {
+            onError: (refused) => (refusal = refused.confirmation ?? ''),
+            onFinish: async () => {
                 busy = false;
                 asking = false;
+                if (refusal) {
+                    await tick();
+                    releaseButton?.focus({ preventScroll: true });
+                    refusalNote?.scrollIntoView?.({ block: 'nearest' });
+                }
             },
         });
     }
@@ -111,4 +121,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <p class="tr-note" role="status" tabindex="-1" bind:this={message}>
         {t('account.pgp.hold.released')}
     </p>
+{/if}
+
+<!-- Outside the block above: the hold may be gone by the time the answer is here. -->
+{#if refusal}
+    <p bind:this={refusalNote} class="tr-error" role="alert">{refusal}</p>
 {/if}
