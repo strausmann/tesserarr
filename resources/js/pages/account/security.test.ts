@@ -435,6 +435,27 @@ describe('The authenticator app and the recovery codes in My account', () => {
         );
     });
 
+    it('takes the refusal of a removal away once a new name is sent', async () => {
+        await render();
+        button('account.passkeys.edit').click();
+        await settle();
+        button('account.passkeys.remove').click();
+        await settle();
+        const options = inertia.router.delete.mock.calls[0]![1] as {
+            onError: (errors: Record<string, string>) => void;
+        };
+        options.onError({ login_method: 'the last way' });
+        await settle();
+        expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
+        document
+            .querySelector<HTMLInputElement>('[role="dialog"] input')!
+            .form!.requestSubmit();
+        await settle();
+
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+    });
+
     it('says why new codes were refused for want of a confirmation', async () => {
         await render([laptop], withApp);
         button('account.codes.new').click();

@@ -205,6 +205,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function rename(event: SubmitEvent): Promise<void> {
         event.preventDefault();
+        // Whatever is begun here takes both earlier refusals away.
+        nameProblem = '';
+        removeProblem = '';
         const target = editing;
         if (
             target === null ||
@@ -215,8 +218,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ) {
             return;
         }
-        // Emptied first, so that the same refusal is said again.
-        nameProblem = '';
         router.patch(
             `/user/passkeys/${target.id}`,
             { name: newName.trim() },
@@ -230,6 +231,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     async function remove(): Promise<void> {
+        nameProblem = '';
+        removeProblem = '';
         const target = editing;
         if (
             target === null ||
@@ -240,7 +243,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         ) {
             return;
         }
-        removeProblem = '';
         router.delete(`/user/passkeys/${target.id}`, {
             preserveScroll: true,
             onSuccess: () => (editOpen = false),

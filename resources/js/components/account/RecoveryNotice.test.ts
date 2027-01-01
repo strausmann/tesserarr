@@ -202,6 +202,22 @@ describe('the notice after a recovery', () => {
         },
     );
 
+    it('takes an old refusal away once another action begins', async () => {
+        render(recovery());
+        named('account.recovery.allow')[0].click();
+        await settle();
+        const options = inertia.router.post.mock.calls[0][2];
+        options.onError({ confirmation: 'confirm again' });
+        await options.onFinish();
+        await settle();
+        expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
+        named('account.recovery.allow')[1].click();
+        await settle();
+
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+    });
+
     it('cannot be closed while something is switched off or waits', () => {
         render(recovery({ waiting: { method: 'password', name: null } }));
 

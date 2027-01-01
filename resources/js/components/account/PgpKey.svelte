@@ -4,8 +4,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
-    import { tick } from 'svelte';
+    import { onDestroy, tick } from 'svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { clearKeyRefusal, keyRefusal } from '@/lib/key-refusal.svelte';
     import { t } from '@/lib/i18n';
     import { fingerprintGroups, looksLikePublicKey } from '@/lib/pgp';
 
@@ -45,13 +46,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let confirmButton = $state<HTMLButtonElement>();
     let removeButton = $state<HTMLButtonElement>();
     // A change the server refused for want of a confirmation is said where it was asked for.
-    let saveRefusal = $state('');
-    let removeRefusal = $state('');
     let saveNote = $state<HTMLParagraphElement>();
     let removeNote = $state<HTMLParagraphElement>();
+    onDestroy(clearKeyRefusal);
 
     /** The focus follows the question and comes back when it is taken back. */
     async function ask(value: boolean): Promise<void> {
+        if (value) {
+            clearKeyRefusal();
+        }
         confirmRemove = value;
         await tick();
         (value ? confirmButton : removeButton)?.focus();
@@ -61,6 +64,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     // The key decides whether mail to the account is encrypted: a fresh
     // second factor for each change (task 11).
     async function save(): Promise<void> {
+        clearKeyRefusal();
         if (
             !(await ensureConfirmed(
                 'pgp_key',
@@ -70,18 +74,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
-        saveRefusal = '';
         router.put(
             '/account/pgp-key',
             { pgp_public_key: armored },
             {
                 preserveScroll: true,
                 onSuccess: () => (armored = ''),
-                onError: (refused) =>
-                    (saveRefusal = refused.confirmation ?? ''),
+                onError: (refused) => {
+                    keyRefusal.at = 'save';
+                    keyRefusal.message = refused.confirmation ?? '';
+                },
                 onFinish: async () => {
                     busy = false;
-                    if (saveRefusal) {
+                    if (keyRefusal.at === 'save') {
                         await tick();
                         saveNote?.scrollIntoView?.({ block: 'nearest' });
                     }
@@ -91,6 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     }
 
     async function remove(): Promise<void> {
+        clearKeyRefusal();
         if (
             !(await ensureConfirmed(
                 'pgp_key',
@@ -100,7 +106,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
-        removeRefusal = '';
         router.delete('/account/pgp-key', {
             preserveScroll: true,
             // The stored key and its buttons are gone; the field for the next one takes the focus.
@@ -108,11 +113,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 await tick();
                 document.getElementById('pgp-key')?.focus();
             },
-            onError: (refused) => (removeRefusal = refused.confirmation ?? ''),
+            onError: (refused) => {
+                keyRefusal.at = 'remove';
+                keyRefusal.message = refused.confirmation ?? '';
+            },
             onFinish: async () => {
                 busy = false;
                 confirmRemove = false;
-                if (removeRefusal) {
+                if (keyRefusal.at === 'remove') {
                     await tick();
                     // The confirming button is gone; the one that opened the question takes the focus.
                     removeButton?.focus({ preventScroll: true });
@@ -181,9 +189,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {/if}
 
     <!-- Outside the block above: the key may be gone by the time the answer is here. -->
-    {#if removeRefusal}
+    {#if keyRefusal.at === 'remove' && keyRefusal.message}
         <p bind:this={removeNote} class="tr-error" role="alert">
-            {removeRefusal}
+            {keyRefusal.message}
         </p>
     {/if}
 
@@ -227,9 +235,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         >
             {t('account.pgp.save')}
         </button>
-        {#if saveRefusal}
+        {#if keyRefusal.at === 'save' && keyRefusal.message}
             <p bind:this={saveNote} class="tr-error" role="alert">
-                {saveRefusal}
+                {keyRefusal.message}
             </p>
         {/if}
     </form>

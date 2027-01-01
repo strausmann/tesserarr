@@ -249,6 +249,75 @@ describe('the PGP key of an account', () => {
         expect(document.activeElement).toBe(button('account.pgp.remove'));
     });
 
+    it.each(['a save', 'a removal asked for'])(
+        'takes an old refusal away once %s begins',
+        async (next) => {
+            await render({ fingerprint: FINGERPRINT });
+            button('account.pgp.remove').click();
+            await settle();
+            button('account.pgp.remove_confirm').click();
+            await settle();
+            const refused = inertia.router.delete.mock.calls[0][1];
+            refused.onError({ confirmation: 'confirm again' });
+            await refused.onFinish();
+            await settle();
+            expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
+            if (next === 'a save') {
+                type(KEY);
+                field().form!.requestSubmit();
+            } else {
+                button('account.pgp.remove').click();
+            }
+            await settle();
+
+            expect(document.querySelector('[role="alert"]')).toBeNull();
+        },
+    );
+
+    it('takes the refusal of held mail away once a key is saved', async () => {
+        const { default: MailHeldNotice } =
+            await import('./MailHeldNotice.svelte');
+        await render({ fingerprint: null });
+        const held = mount(MailHeldNotice, {
+            target: document.body,
+            props: { hold: { releasable: true } },
+        });
+        flushSync();
+        button('account.pgp.hold.release').click();
+        await settle();
+        button('account.pgp.hold.release_confirm').click();
+        await settle();
+        const refused = inertia.router.delete.mock.calls[0][1];
+        refused.onError({ confirmation: 'confirm again' });
+        await refused.onFinish();
+        await settle();
+        expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
+        type(KEY);
+        field().form!.requestSubmit();
+        await settle();
+
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+        await unmount(held);
+    });
+
+    it('does not bring a refusal back when the page is visited again', async () => {
+        await render({ fingerprint: null });
+        type(KEY);
+        field().form!.requestSubmit();
+        await settle();
+        const refused = inertia.router.put.mock.calls[0][2];
+        refused.onError({ confirmation: 'confirm again' });
+        await refused.onFinish();
+        await settle();
+
+        await unmount(app!);
+        await render({ fingerprint: null });
+
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+    });
+
     it('shows what the server says about the key, at the field', async () => {
         await render(
             { fingerprint: null },

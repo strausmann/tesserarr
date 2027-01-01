@@ -4,8 +4,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
     import { router } from '@inertiajs/svelte';
-    import { tick } from 'svelte';
+    import { onDestroy, tick } from 'svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
+    import { clearKeyRefusal, keyRefusal } from '@/lib/key-refusal.svelte';
     import { t } from '@/lib/i18n';
 
     /**
@@ -24,20 +25,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let releaseButton = $state<HTMLButtonElement>();
     let message = $state<HTMLParagraphElement>();
     // A release the server refused for want of a confirmation is said where it was asked for.
-    let refusal = $state('');
     let refusalNote = $state<HTMLParagraphElement>();
+    onDestroy(clearKeyRefusal);
 
     function toKeyField(): void {
         document.getElementById('pgp-key')?.focus();
     }
 
     async function ask(value: boolean): Promise<void> {
+        if (value) {
+            clearKeyRefusal();
+        }
         asking = value;
         await tick();
         (value ? confirmButton : releaseButton)?.focus();
     }
 
     async function release(): Promise<void> {
+        clearKeyRefusal();
         if (
             !(await ensureConfirmed(
                 'pgp_key',
@@ -47,7 +52,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             return;
         }
         busy = true;
-        refusal = '';
         router.delete('/account/pgp-key/hold', {
             preserveScroll: true,
             onSuccess: async () => {
@@ -55,11 +59,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 await tick();
                 message?.focus();
             },
-            onError: (refused) => (refusal = refused.confirmation ?? ''),
+            onError: (refused) => {
+                keyRefusal.at = 'release';
+                keyRefusal.message = refused.confirmation ?? '';
+            },
             onFinish: async () => {
                 busy = false;
                 asking = false;
-                if (refusal) {
+                if (keyRefusal.at === 'release') {
                     await tick();
                     releaseButton?.focus({ preventScroll: true });
                     refusalNote?.scrollIntoView?.({ block: 'nearest' });
@@ -124,6 +131,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 {/if}
 
 <!-- Outside the block above: the hold may be gone by the time the answer is here. -->
-{#if refusal}
-    <p bind:this={refusalNote} class="tr-error" role="alert">{refusal}</p>
+{#if keyRefusal.at === 'release' && keyRefusal.message}
+    <p bind:this={refusalNote} class="tr-error" role="alert">
+        {keyRefusal.message}
+    </p>
 {/if}

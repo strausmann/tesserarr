@@ -255,6 +255,23 @@ describe('connected sign-in methods', () => {
         expect(scrolled.mock.contexts).toContain(alerts[0]);
     });
 
+    it('takes the refusal of a connect away once a way is opened to disconnect', async () => {
+        await render({
+            targets: [{ method: 'plex', provider: null, name: null }],
+        });
+        button('account.ways.connect_with')!.click();
+        await settle();
+        const call = inertia.router.post.mock.calls[0]!;
+        (call[2] as Opts).onError!({ link: 'not answering' });
+        await settle();
+        expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
+        button('account.ways.edit')!.click();
+        await settle();
+
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+    });
+
     it('keeps its place on a refused connect and brings the message into view', async () => {
         const scrolled = vi.fn();
         Element.prototype.scrollIntoView = scrolled;
