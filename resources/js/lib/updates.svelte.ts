@@ -31,6 +31,7 @@
  */
 
 import { followDoor } from './door.svelte';
+import { notifyRefused } from './refused-request';
 import { isReplacedAnswer, notifyReplaced } from './replaced-session';
 import { isThrottled, notifyThrottled, retryAfter } from './throttled';
 
@@ -320,6 +321,8 @@ export async function appFetch(
     const response = await fetch(input, init);
     target.note(readVersion(response.headers));
     await followDoor(response);
+    // Said whatever `notify` is: no flow has words of its own for it.
+    await notifyRefused(response);
     if (notify && isThrottled(response.status)) {
         notifyThrottled(retryAfter(response.headers));
     }

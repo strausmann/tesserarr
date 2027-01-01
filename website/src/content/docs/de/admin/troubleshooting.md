@@ -11,7 +11,7 @@ description: Erste Prüfungen, wenn etwas nicht funktioniert.
 | Ein Container endet sofort mit „needs TESSERARR_ROLE“ | Ein Prozess, der zur anderen Rolle gehört, zum Beispiel `worker` auf einem Satelliten. |
 | Jede Anfrage scheint vom Proxy zu kommen | `TESSERARR_TRUSTED_PROXIES` nennt den Proxy, und der Proxy setzt `X-Forwarded-For`. Die Prüfung *Reverse Proxy* des Selbsttests warnt davor ([Details](/tesserarr/de/install/reverse-proxy/#wenn-dem-proxy-nicht-vertraut-wird)). |
 | Eine Seite zeigt „Live getrennt“ | Die Live-Verbindung fehlt: [Prüfungen auf der Statusseite](/tesserarr/de/admin/status/#wenn-die-seite-live-getrennt-zeigt). |
-| `413` bei einer API-Anfrage | Der Körper ist größer als 64 KiB, die Grenze von `/api/`. |
+| `413` bei einer Anfrage | Der Körper ist größer als 64 KiB, die Grenze jeder Adresse bis auf wenige (siehe [Reverse-Proxy](/tesserarr/de/install/reverse-proxy/)). |
 | `400` bei jeder Anfrage über einen Proxy oder eine Gesundheitsprüfung | Die Kopfzeile `Host` ist weder der Host aus `APP_URL` noch in `TESSERARR_TRUSTED_HOSTS` eingetragen ([Konfiguration](/tesserarr/de/install/configuration/)). |
 | `migrate` meldet „the backup directory is not writable“ | Der Sicherungsordner gehört einem anderen Benutzer als `10001`. Der Dienst `prepare` der [Compose-Vorlage](/tesserarr/de/install/getting-started/) stellt das ein. |
 | `migrate` meldet „There is no database called tesserarr“ | Eine Datenbank wurde von Hand umbenannt oder entfernt. Die Ausgabe nennt die von einer Wiederherstellung aufgehobenen Datenbanken und den Befehl, der eine zurückbenennt. |

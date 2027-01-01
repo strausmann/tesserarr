@@ -200,6 +200,9 @@ services:
             REVERB_ALLOWED_ORIGINS:
             REVERB_APP_MAX_CHANNELS_PER_CONNECTION:
             REVERB_APP_MAX_CONNECTIONS:
+            REVERB_APP_RATE_LIMITING_ENABLED:
+            REVERB_APP_RATE_LIMIT_MAX_ATTEMPTS:
+            REVERB_APP_PING_INTERVAL:
             REVERB_SERVER_PORT:
             LOG_LEVEL:
         healthcheck:

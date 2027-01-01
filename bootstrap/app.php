@@ -10,9 +10,11 @@ use App\Http\Middleware\ForgetPlainRememberCookie;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HideUnseenAccounts;
+use App\Http\Middleware\LimitRequestAddress;
 use App\Http\Middleware\LimitRequestBody;
 use App\Http\Middleware\LimitSatelliteAuthFailures;
 use App\Http\Middleware\LimitTokenPathByAddress;
+use App\Http\Middleware\NormaliseInput;
 use App\Http\Middleware\NoteInsecureRequest;
 use App\Http\Middleware\NoteUntrustedProxy;
 use App\Http\Middleware\OwnOriginReferer;
@@ -23,7 +25,6 @@ use App\Http\Middleware\RequireConfirmation;
 use App\Http\Middleware\ReturnToSetup;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\SignOutLockedAccount;
-use App\Http\PersonalInput;
 use App\Http\Throttle\AddressThrottle;
 use App\Http\TrustedHosts;
 use App\Mfa\EnsureMfaSatisfied;
@@ -31,16 +32,20 @@ use App\Mfa\KeepRequiredSecondFactor;
 use App\Providers\AppServiceProvider;
 use App\Runtime\InstanceRole;
 use App\Runtime\RoleBoot;
+use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Webauthn\Exception\WebauthnException;
 
@@ -85,15 +90,24 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(AddSecurityHeaders::class);
         // First, so it also logs responses that later middleware short-circuits.
         $middleware->prepend(AccessLog::class);
+        // The body limit takes the place of the framework's trimming, and the two walks over the whole input follow it
+        // (NormaliseInput): nothing reads or rewrites a body before its size is checked (ADR-0044).
+        $middleware->replace(TrimStrings::class, LimitRequestBody::class);
+        $middleware->replace(ConvertEmptyStringsToNull::class, NormaliseInput::class);
+        // Bounds the address and the Referer, which the session keeps.
+        $middleware->append(LimitRequestAddress::class);
         // Before anything can redirect back: the Referer of another origin is not a page to go back to.
         $middleware->append(OwnOriginReferer::class);
-        $middleware->append(LimitRequestBody::class);
         // Text that is no UTF-8 is refused with 422 before a query or an answer reads it.
         $middleware->append(RejectInvalidUtf8::class);
         // Counts the requests of a reverse proxy that TESSERARR_TRUSTED_PROXIES does not name (self-test check "proxy").
         $middleware->append(NoteUntrustedProxy::class);
         // Notes requests that arrive as http although APP_URL is https (self-test check "https").
         $middleware->append(NoteInsecureRequest::class);
+
+        // The limit of a route admits a held body (IncomingRequest): behind the sign-in, the throttle and the permission
+        // check of the route (ADR-0044).
+        $middleware->appendToPriorityList(Authorize::class, LimitRequestBody::class);
 
         $middleware->alias([
             // The framework's throttle, keyed by an HMAC of the address for a guest (ADR-0024, point 4).
@@ -185,10 +199,16 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // A failed validation flashes the input into the session; personal
-        // data and tokens never go there (task 8a). `login` is the username
-        // or, from task 11, an address.
-        $exceptions->dontFlash(PersonalInput::FIELDS);
+        // A failed validation goes back with its messages and without the input. The framework would flash every field
+        // into the session, also of a visitor without a sign-in; no page reads it back (Inertia forms keep what was
+        // typed in the browser). A response of the request's own and JSON answers are the framework's.
+        $exceptions->render(function (ValidationException $e, Request $request) {
+            if ($e->response !== null || $request->is('api/*') || $request->expectsJson()) {
+                return null;
+            }
+
+            return redirect($e->redirectTo ?? url()->previous())->withErrors($e->errors(), $e->errorBag);
+        });
 
         // A passkey the WebAuthn library rejects (wrong origin, bad signature,
         // a challenge of another ceremony) is a refused request, not an error

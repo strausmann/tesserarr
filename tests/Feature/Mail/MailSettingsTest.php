@@ -608,17 +608,17 @@ it('never redirects to an authorization endpoint that is not https', function (s
 
 it('never flashes the mail secret, the sender address or a mail user name into the session', function () {
     $secret = bin2hex(random_bytes(8));
-    $flashed = fn () => json_encode(session()->getOldInput());
+    // Nothing typed is flashed: the form keeps it in the browser.
+    $flashed = fn () => session()->getOldInput();
 
-    // password without a username fails validation: Laravel flashes the old input.
+    // password without a username fails validation.
     ($this->as)()->post('/settings/mail/secret', ['discovery' => MAIL_DISCOVERY, 'method' => 'password', 'secret' => $secret])->assertSessionHasErrors('jmap_username');
-    expect($flashed())->toContain('password')->not->toContain($secret);
-    ($this->as)()->post('/settings/mail/secret', ['discovery' => MAIL_DISCOVERY, 'method' => 'nope', 'jmap_username' => 'jmap-user@example.invalid', 'secret' => $secret])->assertSessionHasErrors('method');
-    expect($flashed())->toContain('nope')->not->toContain('jmap-user@example.invalid')->not->toContain($secret);
+    expect($flashed())->toBe([]);
     ($this->as)()->post('/settings/mail/discover', ['from_address' => 'sender@example.invalid', 'session_url' => 'http://not-https'])->assertSessionHasErrors('session_url');
-    expect($flashed())->toContain('not-https')->not->toContain('sender@example.invalid');
+    expect($flashed())->toBe([]);
     ($this->as)()->put('/settings/mail/smtp', ['host' => 'smtp.example.org', 'port' => 0, 'encryption' => 'tls', 'smtp_username' => 'smtp-user@example.invalid', 'from_address' => 'x@example.invalid'])->assertSessionHasErrors('port');
-    expect($flashed())->toContain('smtp.example.org')->not->toContain('smtp-user@example.invalid');
+    expect($flashed())->toBe([])
+        ->and(json_encode(session()->all()))->not->toContain($secret)->not->toContain('smtp-user@example.invalid');
 });
 
 it('uses the client id the operator typed for a device sign-in when the server registers no clients', function () {

@@ -67,6 +67,8 @@ it('refuses the whole action for one unknown or unclean path and writes nothing'
 });
 
 it('refuses no path, too many paths and an account that does not exist', function () {
+    // Counted before the rules are built: a list of a hundred thousand entries costs nothing per entry.
+    bulk($this->operator, $this->share, ['paths' => range(1, 100_000), 'action' => 'grant', 'audience' => 'all'])->assertStatus(422)->assertJsonPath('error', 'too_many_paths');
     bulk($this->operator, $this->share, ['paths' => [], 'action' => 'grant', 'audience' => 'all'])->assertStatus(422);
     bulk($this->operator, $this->share, ['paths' => array_map(fn ($i) => 'Serien/F'.$i, range(1, BulkGrantAction::MAX_PATHS + 1)), 'action' => 'grant', 'audience' => 'all'])
         ->assertStatus(422)->assertJsonPath('error', 'too_many_paths');

@@ -206,8 +206,7 @@ it('never flashes the client secret into the session when the form is refused (C
     ($this->proved)()->post(route('settings.oidc.store'), oidcForm(['slug' => 'Not Valid', 'client_secret' => 'flash-me-not-secret']))
         ->assertSessionHasErrors('slug');
 
-    expect(session()->getOldInput('client_secret'))->toBeNull()
-        ->and(session()->getOldInput('display_name'))->toBe('Home sign-in')
+    expect(session()->getOldInput())->toBe([])
         ->and(json_encode(session()->all()))->not->toContain('flash-me-not-secret');
 });
 

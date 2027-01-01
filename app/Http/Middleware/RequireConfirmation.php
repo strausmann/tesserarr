@@ -127,6 +127,8 @@ final class RequireConfirmation
         foreach ($request->route()?->signatureParameters(['subClass' => FormRequest::class]) ?? [] as $parameter) {
             $type = $parameter->getType();
             if ($type instanceof \ReflectionNamedType && ! $type->isBuiltin()) {
+                // A large body is still held back here: this runs before the limit of the route (ADR-0044).
+                LimitRequestBody::admit($request);
                 app($type->getName());
             }
         }

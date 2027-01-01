@@ -58,8 +58,8 @@ return [
     |
     */
 
-    // On by default (task 8a): a session can hold flashed input and the
-    // previous URL; sessions in the database are no copy of either in plain text.
+    // On by default (task 8a): a session can hold messages and addresses of
+    // pages; sessions in the database are no copy of either in plain text.
     'encrypt' => (bool) env('SESSION_ENCRYPT', true),
 
     /*

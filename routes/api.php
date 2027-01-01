@@ -21,6 +21,8 @@ use App\Http\Controllers\Api\Satellite\HeartbeatController;
 use App\Http\Controllers\Api\Satellite\IndexBatchController;
 use App\Http\Controllers\Api\Satellite\SubmitResultController;
 use App\Http\Controllers\Api\ShareSummaryController;
+use App\Http\Middleware\LimitRequestBody;
+use App\Mail\RecipientKey;
 use Illuminate\Support\Facades\Route;
 
 Route::get('me', [MeController::class, 'token'])->name('me');
@@ -28,7 +30,7 @@ Route::get('me', [MeController::class, 'token'])->name('me');
 // Invitations (task 10): for a script or bot that hands them out. Access invitations only (ADR-0030), with
 // the limit of the interface.
 Route::post('invitations', [InvitationController::class, 'store'])->middleware(['can:invitations.create', 'throttle:30,1,api.invitations.store'])
-    ->defaults('audited', true)->name('invitations.store');
+    ->middleware(LimitRequestBody::ALIAS.':'.RecipientKey::BODY_LIMIT)->defaults('audited', true)->name('invitations.store');
 Route::delete('invitations/{invitation}', [InvitationController::class, 'destroy'])->whereNumber('invitation')
     ->middleware('can:invitations.revoke')->defaults('audited', true)->name('invitations.destroy');
 

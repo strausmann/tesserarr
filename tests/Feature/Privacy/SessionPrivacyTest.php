@@ -57,25 +57,25 @@ it('keeps an address of a failed validation out of the stored session', function
     $address = 'probe-'.Str::lower(Str::random(6)).'@example.invalid';
     $user = User::factory()->create();
 
-    // Invalid (a space), so the validation fails and Laravel flashes the input.
+    // Invalid (a space), so the validation fails.
     $this->actingAs($user)->withHeader('Referer', url('/account'))->put('/account/email', ['email' => $address.' x'])
         ->assertSessionHasErrors('email');
 
     expect(DB::table('sessions')->count())->toBeGreaterThan(0)
         ->and(storedSessions())->not->toContain($address)
-        // Unencrypted, the stored session is readable: the flash happened, without the address.
-        ->and($encrypt || str_contains(storedSessions(), '_old_input'))->toBeTrue();
+        // No input is flashed at all.
+        ->and(storedSessions())->not->toContain('_old_input');
 })->with(['unencrypted' => false, 'encrypted' => true]);
 
 it('keeps the token of a confirmation link out of the session', function () {
     config(['session.encrypt' => false]);
     $token = Str::random(43);
 
-    // Too long: the validation fails and would flash the input.
+    // Too long: the validation fails.
     $this->withHeader('Referer', url('/email/confirm'))->post('/email/confirm', ['token' => $token.str_repeat('x', 200)])
         ->assertSessionHasErrors('token');
     expect(storedSessions())->not->toContain($token)
-        ->and(storedSessions())->toContain('_old_input');
+        ->and(storedSessions())->not->toContain('_old_input');
 
     // The link carries the token in the fragment: the page request has none.
     $this->get('/email/confirm')->assertOk();
@@ -94,13 +94,10 @@ it('keeps an audit search of a failed validation out of the flashed input', func
     $operator = User::factory()->operator()->create();
     $address = 'probe-q@example.invalid';
 
-    // Too long (max 100): the validation fails and Laravel flashes the input.
+    // Too long (max 100): the validation fails.
     $this->actingAs($operator)->withHeader('Referer', url('/audit'))
         ->get('/audit?q='.urlencode($address.str_repeat('x', 120)).'&period=7d')
         ->assertSessionHasErrors('q');
 
-    $old = DB::table('sessions')->pluck('payload')
-        ->map(fn ($payload) => json_decode((string) base64_decode((string) $payload, true), true)['_old_input'] ?? null)
-        ->filter()->first();
-    expect($old)->toBeArray()->toHaveKey('period')->not->toHaveKey('q');
+    expect(storedSessions())->not->toContain('_old_input');
 });
