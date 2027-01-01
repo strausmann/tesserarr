@@ -76,7 +76,8 @@ final class E2eLoginController extends Controller
             SessionAuthContext::proveSecondFactor($request->session(), $user);
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::AllowSignIn, ProofKind::Totp);
         }
-        if ($role === 'operator' || $role === 'colleague') {
+        // `?unproved=1` leaves the factor unproved, for the challenge itself (e2e/mfa-challenge.spec.ts).
+        if (($role === 'operator' || $role === 'colleague') && ! $request->boolean('unproved')) {
             SessionAuthContext::proveSecondFactor($request->session(), $user);
         }
         // The fixture accounts have no password anybody knows: their session

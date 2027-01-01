@@ -27,9 +27,8 @@ const mfa = vi.hoisted(() => ({
 vi.mock('@inertiajs/svelte', async (original) => ({
     ...(await original<Record<string, unknown>>()),
     // Reactive: a later answer of the server (new props) reaches the component as it does in the app.
-    page: (
-        await import('@/pages/admin/settings/mail-page.test-support.svelte')
-    ).page,
+    page: (await import('@/pages/admin/settings/mail-page.test-support.svelte'))
+        .page,
     router: inertia.router,
 }));
 vi.mock('@/lib/confirmation.svelte', () => confirmation);
