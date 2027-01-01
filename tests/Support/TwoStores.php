@@ -11,14 +11,9 @@ declare(strict_types=1);
 
 use Illuminate\Session\Store;
 
-function useSessionStorage(string $storage, bool $encrypt = true): void
+function useSessionStorage(bool $encrypt = true): void
 {
-    config([
-        'session.driver' => $storage === 'database' ? 'database' : 'apc',
-        'session.store' => $storage === 'database' ? null : 'database',
-        'session.encrypt' => $encrypt,
-        'cache.default' => 'database',
-    ]);
+    config(['session.driver' => 'database', 'session.encrypt' => $encrypt, 'cache.default' => 'database']);
     app('session')->forgetDrivers();
 }
 

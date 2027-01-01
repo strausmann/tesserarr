@@ -43,6 +43,7 @@ use App\Runtime\InstanceRole;
 use App\Runtime\RequiredMailer;
 use App\Runtime\RequiredQueue;
 use App\Runtime\RequiredSecrets;
+use App\Runtime\RequiredSession;
 use App\Runtime\RoleBoot;
 use App\Session\SessionManager;
 use App\Session\StartSession;
@@ -292,8 +293,8 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * The same processes do not start with another queue than the database of the application (RequiredQueue)
-     * or with a mailer that is not supported (RequiredMailer).
+     * The same processes do not start with another queue than the database of the application (RequiredQueue),
+     * with a mailer that is not supported (RequiredMailer) or another session store (RequiredSession).
      * The test environment is excepted: it runs jobs at once (`sync`).
      */
     private function refuseAnotherQueue(): void
@@ -305,7 +306,8 @@ class AppServiceProvider extends ServiceProvider
             return;
         }
         $config = $this->app->make('config');
-        $problem = RequiredQueue::problem($config) ?? RequiredMailer::problem($config, $this->app->environment());
+        $problem = RequiredQueue::problem($config) ?? RequiredMailer::problem($config, $this->app->environment())
+            ?? RequiredSession::problem($config, $this->app->environment());
         if ($problem !== null) {
             throw new RuntimeException($problem);
         }

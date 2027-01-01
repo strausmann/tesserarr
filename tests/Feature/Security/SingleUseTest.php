@@ -23,7 +23,7 @@ use Webauthn\PublicKeyCredential;
 | loaded the value before either saved, which is what two stores of one session are here.
 */
 
-beforeEach(fn () => useSessionStorage('database'));
+beforeEach(fn () => useSessionStorage());
 
 it('gives a value to one of the callers', function () {
     expect(SingleUse::claim('kind', 'value', 60))->toBeTrue()

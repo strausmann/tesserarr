@@ -24,6 +24,7 @@ use App\Database\MigrationLockGuard;
 use App\Database\MigrationLockLost;
 use App\Runtime\RequiredMailer;
 use App\Runtime\RequiredQueue;
+use App\Runtime\RequiredSession;
 use App\Settings\SettingsRegistry;
 use Closure;
 use Illuminate\Console\Command;
@@ -90,7 +91,8 @@ final class MigrateCommand extends Command
     {
         $config = $this->laravel->make('config');
         $problem = $this->laravel->environment('testing') ? null
-            : RequiredQueue::problem($config) ?? RequiredMailer::problem($config, $this->laravel->environment());
+            : RequiredQueue::problem($config) ?? RequiredMailer::problem($config, $this->laravel->environment())
+                ?? RequiredSession::problem($config, $this->laravel->environment());
         if ($problem !== null) {
             $this->error($problem);
 

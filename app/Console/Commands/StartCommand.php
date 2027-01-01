@@ -14,6 +14,7 @@ use App\Identity\PlaceholderHash;
 use App\Invitations\SetupCode;
 use App\Runtime\RequiredMailer;
 use App\Runtime\RequiredQueue;
+use App\Runtime\RequiredSession;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -42,7 +43,8 @@ final class StartCommand extends Command
         // As `tesserarr:migrate`, the scheduler and the worker do: the container does not serve with another queue.
         $config = $this->laravel->make('config');
         $problem = $this->laravel->environment('testing') ? null
-            : RequiredQueue::problem($config) ?? RequiredMailer::problem($config, $this->laravel->environment());
+            : RequiredQueue::problem($config) ?? RequiredMailer::problem($config, $this->laravel->environment())
+                ?? RequiredSession::problem($config, $this->laravel->environment());
         if ($problem !== null) {
             $this->error($problem);
 

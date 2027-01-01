@@ -7,13 +7,11 @@ declare(strict_types=1);
 
 namespace App\Session;
 
-use Illuminate\Session\CookieSessionHandler;
-use Illuminate\Session\NullSessionHandler;
 use Illuminate\Session\SessionManager as FrameworkSessionManager;
 use Illuminate\Session\Store;
 use SessionHandlerInterface;
 
-/** Builds the merging store for every session that is kept on the server (ADR-0043). */
+/** Builds the merging store for the sessions table (ADR-0043); `array`, in tests, keeps the framework's store. */
 final class SessionManager extends FrameworkSessionManager
 {
     protected function createDatabaseDriver()
@@ -29,8 +27,7 @@ final class SessionManager extends FrameworkSessionManager
      */
     protected function buildSession($handler)
     {
-        // A cookie session is the browser's copy; there is nothing stored to merge with.
-        if ($handler instanceof CookieSessionHandler || $handler instanceof NullSessionHandler) {
+        if (! $handler instanceof DatabaseSessionHandler) {
             return parent::buildSession($handler);
         }
 

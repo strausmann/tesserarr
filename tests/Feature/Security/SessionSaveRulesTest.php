@@ -7,16 +7,14 @@ declare(strict_types=1);
 
 use App\Session\MergingEncryptedStore;
 use App\Session\MergingStore;
-use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Http\Request;
 use Illuminate\Session\DatabaseSessionHandler;
 use Illuminate\Session\EncryptedStore;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Session\SessionManager;
 use Illuminate\Session\Store;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -63,13 +61,13 @@ function requestWith(?string $id, Closure $during): array
 }
 
 it('uses a merging store for every session kept on the server, encrypted or not', function (bool $encrypt, string $class) {
-    useSessionStorage('database', $encrypt);
+    useSessionStorage($encrypt);
 
     expect(otherProcessStore())->toBeInstanceOf($class);
 })->with([[true, MergingEncryptedStore::class], [false, MergingStore::class]]);
 
-it('merges unencrypted sessions too', function (string $storage) {
-    useSessionStorage($storage, false);
+it('merges unencrypted sessions too', function () {
+    useSessionStorage(false);
     $id = savedSession(['a' => 1]);
     [$one, $two] = [loadedSession($id), loadedSession($id)];
     $two->put('b', 2);
@@ -78,10 +76,10 @@ it('merges unencrypted sessions too', function (string $storage) {
     $one->save();
 
     expect(loadedSession($id)->only(['a', 'b', 'c']))->toEqual(['a' => 1, 'b' => 2, 'c' => 3]);
-})->with('session storage');
+});
 
-it('keeps the CSRF token and the previous page another request set', function (string $storage) {
-    useSessionStorage($storage);
+it('keeps the CSRF token and the previous page another request set', function () {
+    useSessionStorage();
     $id = savedSession();
     $idle = loadedSession($id);
     $other = loadedSession($id);
@@ -93,10 +91,10 @@ it('keeps the CSRF token and the previous page another request set', function (s
 
     expect(loadedSession($id)->token())->toBe($other->token())
         ->and(loadedSession($id)->previousUrl())->toBe('https://example.invalid/account');
-})->with('session storage');
+});
 
-it('keeps a message flashed for the next request while another request runs', function (string $storage) {
-    useSessionStorage($storage);
+it('keeps a message flashed for the next request while another request runs', function () {
+    useSessionStorage();
     $id = savedSession();
     $reload = loadedSession($id);
     $post = loadedSession($id);
@@ -108,10 +106,10 @@ it('keeps a message flashed for the next request while another request runs', fu
     expect($next->get('status'))->toBe('saved');
     $next->save();
     expect(loadedSession($id)->get('status'))->toBeNull();
-})->with('session storage');
+});
 
-it('keeps what others stored when the session gets a new id', function (string $storage) {
-    useSessionStorage($storage);
+it('keeps what others stored when the session gets a new id', function () {
+    useSessionStorage();
     $id = savedSession(['login_web_x' => 1]);
     $confirming = loadedSession($id);
     $other = loadedSession($id);
@@ -125,10 +123,10 @@ it('keeps what others stored when the session gets a new id', function (string $
     expect($confirming->hasEnded())->toBeFalse()
         ->and(loadedSession($confirming->getId())->get('confirmation'))->toEqual(['flows' => ['add_passkey' => ['n' => 1]], 'proofs' => ['remove_passkey' => ['n' => 2]]])
         ->and(loadedSession($id)->get('login_web_x'))->toBeNull();
-})->with('session storage');
+});
 
-it('writes nothing under a new id once the old session has ended', function (string $storage, bool $destroy) {
-    useSessionStorage($storage);
+it('writes nothing under a new id once the old session has ended', function (bool $destroy) {
+    useSessionStorage();
     $id = savedSession(['login_web_x' => 1]);
     $running = loadedSession($id);
     $signOut = loadedSession($id);
@@ -141,10 +139,10 @@ it('writes nothing under a new id once the old session has ended', function (str
     expect($running->hasEnded())->toBeTrue()
         ->and(loadedSession($running->getId())->get('login_web_x'))->toBeNull()
         ->and(loadedSession($id)->get('login_web_x'))->toBeNull();
-})->with('session storage')->with([true, false]);
+})->with([true, false]);
 
 it('signs out in a request whose session already got a new id elsewhere', function () {
-    useSessionStorage('database');
+    useSessionStorage();
     $id = savedSession(['login_web_x' => 1]);
     $signOut = loadedSession($id);
     $confirming = loadedSession($id);
@@ -159,7 +157,7 @@ it('signs out in a request whose session already got a new id elsewhere', functi
 });
 
 it('treats a session deleted from the table as ended', function () {
-    useSessionStorage('database');
+    useSessionStorage();
     $id = savedSession(['login_web_x' => 1]);
     $running = loadedSession($id);
     DB::table('sessions')->where('id', $id)->delete();
@@ -171,16 +169,16 @@ it('treats a session deleted from the table as ended', function () {
         ->and(DB::table('sessions')->where('id', $id)->exists())->toBeFalse();
 });
 
-it('stores and names a new session', function (string $storage) {
-    useSessionStorage($storage);
+it('stores and names a new session', function () {
+    useSessionStorage();
 
     [, $named] = requestWith(null, fn ($session) => $session->put('a', 1));
 
     expect($named)->not->toBeNull()->and(loadedSession($named)->get('a'))->toBe(1);
-})->with('session storage');
+});
 
-it('answers a late request with the id of a destroyed session without a cookie or a token', function (string $storage) {
-    useSessionStorage($storage);
+it('answers a late request with the id of a destroyed session without a cookie or a token', function () {
+    useSessionStorage();
     $id = savedSession(['login_web_x' => 1]);
     $confirming = loadedSession($id);
     $confirming->migrate(true);
@@ -191,10 +189,10 @@ it('answers a late request with the id of a destroyed session without a cookie o
     expect($named)->toBeNull()
         ->and(array_map(fn (Cookie $cookie) => $cookie->getName(), $cookies))->not->toContain('XSRF-TOKEN')
         ->and(loadedSession($id)->all())->not->toHaveKey('_previous');
-})->with('session storage');
+});
 
-it('lets a request with a dead id sign in, and gives it a new id a minute later', function (string $storage) {
-    useSessionStorage($storage);
+it('lets a request with a dead id sign in, and starts afresh with it a minute later', function () {
+    useSessionStorage();
     $id = savedSession(['a' => 1]);
     $gone = loadedSession($id);
     $gone->invalidate();
@@ -205,15 +203,13 @@ it('lets a request with a dead id sign in, and gives it a new id a minute later'
 
     $this->travel(61)->seconds();
     [, $fresh] = requestWith($id, fn ($session) => $session->put('flow', 1));
-    expect($fresh)->not->toBeNull()->and($fresh)->not->toBe($id);
-
     // The note of the destroyed id must not end the session that came after it.
-    [, $again] = requestWith($fresh, fn () => null);
-    expect($again)->toBe($fresh)->and(loadedSession($fresh)->get('flow'))->toBe(1);
-})->with('session storage');
+    [, $again] = requestWith($id, fn () => null);
+    expect($fresh)->toBe($id)->and($again)->toBe($id)->and(loadedSession($id)->get('flow'))->toBe(1);
+});
 
 it('writes the stored data back unchanged for a request that changed nothing', function () {
-    useSessionStorage('database');
+    useSessionStorage();
     $id = savedSession(['a' => 1]);
     // Once more, so that the flash lists are as a loaded session leaves them.
     loadedSession($id)->save();
@@ -227,57 +223,12 @@ it('writes the stored data back unchanged for a request that changed nothing', f
 });
 
 it('reads the session once more when it saves, changed or not', function () {
-    useSessionStorage('database');
+    useSessionStorage();
     $id = savedSession(['a' => 1]);
     $store = loadedSession($id);
     $store->put('a', 2);
 
     expect(sessionStatements(fn () => $store->save()))->toBe(['select', 'update']);
-});
-
-it('saves a cache based session without the lock after a second, with nothing lost and nothing revived', function () {
-    useSessionStorage('cache handler');
-    $id = savedSession(['a' => 1]);
-    [$one, $two] = [loadedSession($id), loadedSession($id)];
-    $two->put('b', 2);
-    $two->save();
-    $held = Cache::lock('session.write.'.hash('sha256', $id), 30);
-    expect($held->get())->toBeTrue();
-    $one->put('c', 3);
-
-    $started = hrtime(true);
-    $one->save();
-
-    expect((hrtime(true) - $started) / 1e9)->toBeGreaterThanOrEqual(1.0)->toBeLessThan(2.5)
-        ->and(loadedSession($id)->only(['a', 'b', 'c']))->toEqual(['a' => 1, 'b' => 2, 'c' => 3]);
-
-    $running = loadedSession($id);
-    $signOut = loadedSession($id);
-    $signOut->invalidate();
-    $signOut->save();
-    $running->put('late', 1);
-    $running->save();
-    $held->release();
-
-    expect(loadedSession($id)->all())->not->toHaveKey('late')->not->toHaveKey('a');
-});
-
-it('writes nothing without the lock for a request that changed nothing', function () {
-    useSessionStorage('cache handler');
-    $id = savedSession(['a' => 1]);
-    loadedSession($id)->save();
-    $idle = loadedSession($id);
-    $held = Cache::lock('session.write.'.hash('sha256', $id), 30);
-    expect($held->get())->toBeTrue();
-
-    $written = [];
-    Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$written): void {
-        $written[] = $event->key;
-    });
-    $idle->save();
-    $held->release();
-
-    expect($written)->not->toContain($id);
 });
 
 /** Runs $between once, right after the save of $store has read the sessions table. */
@@ -294,7 +245,7 @@ function betweenReadAndWrite(Store $store, Closure $between): void
 }
 
 it('reads again when the row changed between its read and its write', function (bool $changes) {
-    useSessionStorage('database');
+    useSessionStorage();
     $id = savedSession(['a' => 1]);
     $one = loadedSession($id);
     $two = loadedSession($id);
@@ -309,7 +260,7 @@ it('reads again when the row changed between its read and its write', function (
 })->with([true, false]);
 
 it('is over when the row is destroyed between its read and its write', function () {
-    useSessionStorage('database');
+    useSessionStorage();
     $id = savedSession(['login_web_x' => 1]);
     $running = loadedSession($id);
     $signOut = loadedSession($id);
@@ -321,8 +272,8 @@ it('is over when the row is destroyed between its read and its write', function 
         ->and(DB::table('sessions')->where('id', $id)->exists())->toBeFalse();
 });
 
-it('keeps a replaced message expiring when another request ages the old one', function (string $storage, bool $replacedFirst) {
-    useSessionStorage($storage);
+it('keeps a replaced message expiring when another request ages the old one', function (bool $replacedFirst) {
+    useSessionStorage();
     $id = savedSession();
     $first = loadedSession($id);
     $first->flash('status', 'old');
@@ -339,10 +290,10 @@ it('keeps a replaced message expiring when another request ages the old one', fu
     expect($next->get('status'))->toBe('new');
     $next->save();
     expect(loadedSession($id)->get('status'))->toBeNull();
-})->with('session storage')->with([true, false]);
+})->with([true, false]);
 
-it('keeps a message another request flashed when the session gets a new id', function (string $storage, bool $destroy) {
-    useSessionStorage($storage);
+it('keeps a message another request flashed when the session gets a new id', function (bool $destroy) {
+    useSessionStorage();
     $id = savedSession(['a' => 1]);
     $confirming = loadedSession($id);
     $post = loadedSession($id);
@@ -356,10 +307,10 @@ it('keeps a message another request flashed when the session gets a new id', fun
     expect($next->get('status'))->toBe('saved');
     $next->save();
     expect(loadedSession($confirming->getId())->get('status'))->toBeNull();
-})->with('session storage')->with([true, false]);
+})->with([true, false]);
 
-it('sends no token cookie when another request replaced the token', function (string $storage) {
-    useSessionStorage($storage);
+it('sends no token cookie when another request replaced the token', function () {
+    useSessionStorage();
     $id = savedSession(['a' => 1]);
 
     [$cookies, $named] = requestWith($id, function () use ($id): void {
@@ -370,28 +321,90 @@ it('sends no token cookie when another request replaced the token', function (st
 
     expect($named)->toBe($id)
         ->and(array_map(fn (Cookie $cookie) => $cookie->getName(), $cookies))->not->toContain('XSRF-TOKEN');
-})->with('session storage');
+});
 
-it('sends the token cookie of a request that replaced the token itself', function (string $storage) {
-    useSessionStorage($storage);
+it('sends the token cookie of a request that replaced the token itself', function () {
+    useSessionStorage();
     $id = savedSession(['a' => 1]);
 
     [$cookies] = requestWith($id, fn ($session) => $session->regenerateToken());
 
     expect(array_map(fn (Cookie $cookie) => $cookie->getName(), $cookies))->toContain('XSRF-TOKEN');
-})->with('session storage');
+});
 
-it('destroys a session again that was destroyed between the read and the write of a cache based store', function () {
-    useSessionStorage('cache handler');
+/** Runs $before once, right before the first statement that deletes from the sessions table. */
+function beforeFirstDelete(Closure $before): void
+{
+    $done = false;
+    DB::connection()->beforeExecuting(function (string $query) use (&$done, $before): void {
+        if (! $done && str_starts_with($query, 'delete') && str_contains($query, '"sessions"')) {
+            $done = true;
+            $before();
+        }
+    });
+}
+
+it('does not carry a sign-in on that was revoked before the old row was deleted', function (bool $destroy) {
+    useSessionStorage();
     $id = savedSession(['login_web_x' => 1]);
+    $confirming = loadedSession($id);
+    // Slower than any deadline, then revoked: what only reads before it deletes has nothing left to rely on.
+    beforeFirstDelete(function () use ($id): void {
+        usleep(1_100_000);
+        DB::table('sessions')->where('id', $id)->delete();
+    });
+
+    $confirming->migrate($destroy);
+    $confirming->save();
+
+    expect($confirming->hasEnded())->toBeTrue()
+        ->and(loadedSession($confirming->getId())->get('login_web_x'))->toBeNull();
+})->with([true, false]);
+
+it('leaves no row under the old id, asked to destroy it or not', function (bool $destroy) {
+    useSessionStorage();
+    $id = savedSession(['login_web_x' => 1]);
+    $confirming = loadedSession($id);
+
+    $confirming->migrate($destroy);
+    $confirming->save();
+
+    expect(DB::table('sessions')->where('id', $id)->exists())->toBeFalse()
+        ->and(loadedSession($confirming->getId())->get('login_web_x'))->toBe(1);
+})->with([true, false]);
+
+it('does not carry on a session that had expired when it got a new id', function () {
+    useSessionStorage();
+    $id = savedSession(['login_web_x' => 1]);
+    $confirming = loadedSession($id);
+    DB::table('sessions')->where('id', $id)->update(['last_activity' => now()->subMinutes((int) config('session.lifetime') + 1)->getTimestamp()]);
+
+    $confirming->migrate(true);
+    $confirming->save();
+
+    expect($confirming->hasEnded())->toBeTrue()
+        ->and(loadedSession($confirming->getId())->get('login_web_x'))->toBeNull();
+});
+
+it('gives up on a row that changes under every try, leaves it as it is and reports it', function () {
+    useSessionStorage();
+    $id = savedSession(['a' => 1]);
     $running = loadedSession($id);
-    // What a destroy leaves, as if it ran right after this request read the session.
-    Cache::put('session.ended.'.hash('sha256', $id), now()->getTimestamp(), 600);
-    $running->put('late', 1);
+    $running->put('mine', 1);
+    $changed = 0;
+    DB::connection()->beforeExecuting(function (string $query) use ($id, &$changed): void {
+        if (str_starts_with($query, 'update "sessions"') && str_contains($query, '"payload" = ?') && str_contains($query, 'and "payload"')) {
+            DB::table('sessions')->where('id', $id)->update(['payload' => base64_encode((string) json_encode(['n' => ++$changed]))]);
+        }
+    });
+    Exceptions::fake();
+
     $running->save();
 
-    expect($running->hasEnded())->toBeTrue()
-        ->and(loadedSession($id)->get('login_web_x'))->toBeNull();
+    expect($changed)->toBeGreaterThanOrEqual(3)
+        ->and($running->hasEnded())->toBeFalse()
+        ->and(base64_decode((string) DB::table('sessions')->where('id', $id)->value('payload')))->toBe('{"n":'.$changed.'}');
+    Exceptions::assertReported(RuntimeException::class);
 });
 
 /*
@@ -422,4 +435,5 @@ it('notices when the framework changes a part the merge replaces', function (str
     [DatabaseSessionHandler::class, 'read', '9a4ac5326b7ad3ad'],
     [DatabaseSessionHandler::class, 'performUpdate', 'af2204d40027c238'],
     [DatabaseSessionHandler::class, 'getDefaultPayload', '0c79d67e1665c2cf'],
+    [DatabaseSessionHandler::class, 'expired', '2a6cdb358461bcbc'],
 ]);
