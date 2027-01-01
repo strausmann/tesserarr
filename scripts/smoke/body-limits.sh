@@ -15,6 +15,7 @@
 #   4. 40 bodies that stop after one byte   (the server runs with 8 PHP threads here) -> /up still gets an answer at once: PHP only gets complete requests
 #   5. every one of those bodies after 10 s -> 408 from Caddy
 #   6. a body that reads like the matcher   -> reaches the app like any other
+#      a complete non-ASCII body after 9 s   -> reaches the app
 #   7. chunked body: complete -> app; above 1.25 MiB -> 413; never ended -> 408, not passed on
 #
 # No database is needed: both stages answer before routing reaches one.
@@ -147,3 +148,14 @@ code="$({ printf '{"a":1}'; sleep 15; } 2>/dev/null \
 set -e
 [ "$code" = 408 ] || fail "a chunked body that never ended: expected 408, got $code"
 echo "ok: chunked bodies: complete, too large (413), never ended (408)"
+
+# A body that is complete is not refused however late it ends within read_body; its length counts in bytes.
+printf '{"a":"\303\244\303\266\303\274"}' >"$work/non-ascii.json"
+set +e
+code="$({ sleep 9.3; cat "$work/non-ascii.json"; } 2>/dev/null \
+    | curl --silent --output /dev/null --write-out '%{http_code}' --max-time 20 -X POST \
+        -H 'Content-Type: application/json' -H "Content-Length: $(wc -c <"$work/non-ascii.json")" \
+        -H 'Transfer-Encoding:' -H 'Expect:' -T - "$base/api/v1/smoke")"
+set -e
+[ "$code" != 000 ] && [ "$code" != 408 ] || fail "a complete non-ASCII body after 9 s: expected an answer of the app, got $code"
+echo "ok: a complete non-ASCII body after 9 s reaches the app"

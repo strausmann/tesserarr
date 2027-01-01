@@ -142,10 +142,9 @@
 	# A body that did not end within read_body arrives here as if it were complete: Caddy keeps what
 	# it got and drops the read error. It is answered here: PHP would not see it without a declared
 	# length, and with more such requests than threads it never gets to them (an empty 200 would go
-	# out). It is told apart by the time and, where a length was declared, by the size (characters,
-	# never more than bytes). read_body counts from the start of the request, this duration only from
+	# out). It is told apart by the time and, where a length was declared, by the size in bytes. read_body counts from the start of the request, this duration only from
 	# the end of its headers, hence one second of margin. The WebSocket paths are left alone.
-	@cut_off expression `!path('/app', '/app/*') && {http.request.body} != {http.request.uuid} && {http.request.duration_ms} >= 9000.0 && ({http.request.header.Content-Length} == "" || size({http.request.body}) < int({http.request.header.Content-Length}))`
+	@cut_off expression `!path('/app', '/app/*') && {http.request.body} != {http.request.uuid} && {http.request.duration_ms} >= 9000.0 && ({http.request.header.Content-Length} == "" || size(bytes({http.request.body})) < int({http.request.header.Content-Length}))`
 	respond @cut_off "incomplete request body" 408 {
 		close
 	}
