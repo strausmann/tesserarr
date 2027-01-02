@@ -25,7 +25,7 @@ const { default: ConnectedWays } =
 
 type Opts = {
     onSuccess?: () => void;
-    onError?: () => void;
+    onError?: (errors: Record<string, string>) => void;
     onFinish?: () => void;
 };
 
@@ -116,13 +116,42 @@ describe('connected sign-in methods', () => {
             expect.any(Object),
         );
         const opts = inertia.router.post.mock.calls[0]![2] as Opts;
-        opts.onError!();
+        opts.onError!({});
         flushSync();
         expect(document.body.textContent).toContain(
             'account.ways.connect_failed',
         );
         opts.onFinish!();
     });
+
+    it.each([
+        ['connect', 'link'],
+        ['disconnect', 'login_method'],
+    ])(
+        'shows what the server says of a refused %s, not the general sentence',
+        async (what, key) => {
+            await render({
+                targets: [{ method: 'plex', provider: null, name: null }],
+            });
+            if (what === 'connect') {
+                button('account.ways.connect_with')!.click();
+            } else {
+                button('account.ways.edit')!.click();
+                await settle();
+                button('account.ways.disconnect')!.click();
+            }
+            await settle();
+            const call =
+                what === 'connect'
+                    ? inertia.router.post.mock.calls[0]![2]
+                    : inertia.router.delete.mock.calls[0]![1];
+            (call as Opts).onError!({ [key]: 'said by the server' });
+            flushSync();
+
+            expect(document.body.textContent).toContain('said by the server');
+            expect(document.body.textContent).not.toContain(`${what}_failed`);
+        },
+    );
 
     it('does not post when the confirmation is cancelled', async () => {
         confirmation.ensureConfirmed.mockResolvedValue(false);
@@ -163,7 +192,7 @@ describe('connected sign-in methods', () => {
             expect.any(Object),
         );
         const opts = inertia.router.delete.mock.calls[0]![1] as Opts;
-        opts.onError!();
+        opts.onError!({});
         flushSync();
         expect(document.body.textContent).toContain(
             'account.ways.disconnect_failed',
@@ -198,6 +227,67 @@ describe('connected sign-in methods', () => {
         await render({}, true, { link: 'refused-link' });
 
         expect(document.body.textContent).toContain('refused-link');
+    });
+
+    it('leaves the refusal of another action to where that action was asked for', async () => {
+        await render({}, true, { login_method: 'refused-elsewhere' });
+
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('says a refused disconnect once, in the dialog, and brings it into view', async () => {
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        await render({});
+        button('account.ways.edit')!.click();
+        await settle();
+        button('account.ways.disconnect')!.click();
+        await settle();
+        const opts = inertia.router.delete.mock.calls[0]![1] as Opts;
+        opts.onError!({ login_method: 'said once' });
+        await settle();
+
+        const alerts = [...document.querySelectorAll('[role="alert"]')];
+        expect(alerts.map((alert) => alert.textContent?.trim())).toEqual([
+            'said once',
+        ]);
+        expect(alerts[0]!.closest('[role="dialog"]')).not.toBeNull();
+        expect(scrolled.mock.contexts).toContain(alerts[0]);
+    });
+
+    it('takes the refusal of a connect away once a way is opened to disconnect', async () => {
+        await render({
+            targets: [{ method: 'plex', provider: null, name: null }],
+        });
+        button('account.ways.connect_with')!.click();
+        await settle();
+        const call = inertia.router.post.mock.calls[0]!;
+        (call[2] as Opts).onError!({ link: 'not answering' });
+        await settle();
+        expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
+        button('account.ways.edit')!.click();
+        await settle();
+
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('keeps its place on a refused connect and brings the message into view', async () => {
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        await render({
+            targets: [{ method: 'plex', provider: null, name: null }],
+        });
+        button('account.ways.connect_with')!.click();
+        await settle();
+        const call = inertia.router.post.mock.calls[0]!;
+        expect(call[2]).toMatchObject({ preserveScroll: 'errors' });
+        (call[2] as Opts).onError!({ confirmation: 'confirm again' });
+        await settle();
+
+        const alert = document.querySelector('[role="alert"]')!;
+        expect(alert.textContent).toBe('confirm again');
+        expect(scrolled.mock.contexts).toContain(alert);
     });
 
     it('lets a stale identity be disconnected even when it sits next to the only usable way', async () => {

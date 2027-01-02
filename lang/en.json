@@ -327,6 +327,7 @@
     "auth.failed": "Sign-in failed. Check the name and the password.",
     "auth.method_disabled": "This way of signing in is switched off.",
     "auth.throttle": "Too many attempts. Try again in :seconds seconds.",
+    "auth.provider_busy": "The sign-in service is not answering right now. Try again in a moment.",
     "auth.way_disabled": "This way to sign in was switched off when the account was recovered. Sign in with what you set up then; you can allow it again under My account.",
     "catalog.all": "All",
     "catalog.empty.body": "Nothing is shared with you yet. Ask the person who runs this server.",

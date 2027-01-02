@@ -55,6 +55,8 @@ final class FailWithoutRetry
                 throw $failed;
             }
 
+            // The worker logs an exception that reaches it; this one does not.
+            report($failed);
             $job->fail($failed);
         } catch (Throwable $e) {
             if ($this->takenFromQueue($job, $e) || $this->accountGone($job)) {

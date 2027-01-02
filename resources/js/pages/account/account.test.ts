@@ -143,6 +143,18 @@ describe('My account', () => {
         expect(field().value).toBe('');
     });
 
+    it('says at the field that a change of the address lacks a confirmation', async () => {
+        // As AccountController answers it: the same message under both names.
+        await render(Index, indexProps(), {
+            errors: { confirmation: 'confirm again', email: 'confirm again' },
+        });
+
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+        expect(document.body.textContent?.split('confirm again')).toHaveLength(
+            2,
+        );
+    });
+
     it('offers the provider address as a suggestion and sends it as it is', async () => {
         await render(
             Index,

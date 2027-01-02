@@ -204,6 +204,26 @@ describe('Passkeys in My account', () => {
         expect(inertia.router.reload).not.toHaveBeenCalled();
     });
 
+    it('puts a refusal at the button that asked, above the list, and brings it into view', async () => {
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        passkeys.register.mockImplementation(async () => {
+            throw new DOMException('cancelled', 'NotAllowedError');
+        });
+        await render();
+        button('account.passkeys.add').click();
+        await settle();
+
+        const alert = document.querySelector('[role="alert"]')!;
+        const list = document.querySelector('ul')!;
+        expect(
+            alert.compareDocumentPosition(list) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+        expect(scrolled.mock.contexts[0]).toBe(alert);
+    });
+
     it('renames a passkey after the confirmation, with the trimmed name', async () => {
         await render();
         button('account.passkeys.edit').click();
@@ -227,6 +247,43 @@ describe('Passkeys in My account', () => {
             expect.anything(),
         );
     });
+
+    it.each([
+        ['removal', 'login_method'],
+        ['new name', 'name'],
+    ])(
+        'says in the dialog why the server refused the %s',
+        async (what, key) => {
+            await render();
+            button('account.passkeys.edit').click();
+            await settle();
+            if (what === 'removal') {
+                button('account.passkeys.remove').click();
+            } else {
+                document
+                    .querySelector<HTMLInputElement>(
+                        'dialog input, [role="dialog"] input',
+                    )!
+                    .form!.requestSubmit();
+            }
+            await settle();
+            const options = (
+                what === 'removal'
+                    ? inertia.router.delete.mock.calls.at(-1)![1]
+                    : inertia.router.patch.mock.calls.at(-1)![2]
+            ) as { onError: (errors: Record<string, string>) => void };
+            const scrolled = vi.fn();
+            Element.prototype.scrollIntoView = scrolled;
+            options.onError({ [key]: 'said by the server' });
+            flushSync();
+
+            const alert = document.querySelector(
+                'dialog [role="alert"], [role="dialog"] [role="alert"]',
+            );
+            expect(alert?.textContent?.trim()).toBe('said by the server');
+            expect(scrolled.mock.contexts).toContain(alert);
+        },
+    );
 
     it('removes a passkey after the confirmation, and not without it', async () => {
         await render();
@@ -376,6 +433,42 @@ describe('The authenticator app and the recovery codes in My account', () => {
             {},
             expect.anything(),
         );
+    });
+
+    it('takes the refusal of a removal away once a new name is sent', async () => {
+        await render();
+        button('account.passkeys.edit').click();
+        await settle();
+        button('account.passkeys.remove').click();
+        await settle();
+        const options = inertia.router.delete.mock.calls[0]![1] as {
+            onError: (errors: Record<string, string>) => void;
+        };
+        options.onError({ login_method: 'the last way' });
+        await settle();
+        expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
+        document
+            .querySelector<HTMLInputElement>('[role="dialog"] input')!
+            .form!.requestSubmit();
+        await settle();
+
+        expect(document.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('says why new codes were refused for want of a confirmation', async () => {
+        await render([laptop], withApp);
+        button('account.codes.new').click();
+        await settle();
+        const options = inertia.router.post.mock.calls[0]![2] as {
+            onError: (errors: Record<string, string>) => void;
+        };
+        options.onError({ confirmation: 'confirm again' });
+        await settle();
+
+        expect(
+            document.querySelector('[role="alert"]')?.textContent?.trim(),
+        ).toBe('confirm again');
     });
 
     it('offers no codes to an account without a second factor', async () => {

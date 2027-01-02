@@ -114,6 +114,17 @@ function oidcLinkCallback(OidcProvider $provider, array $started, array $claims)
 }
 
 describe('an OIDC provider', function () {
+    it('says that the provider does not answer when the way back cannot ask it', function () {
+        [$user] = passkeyOnlyAccount();
+        $provider = oidcProvider();
+        $started = startOidcLink($user, $provider);
+        allProviderPlacesTaken();
+
+        oidcLinkCallback($provider, $started, ['sub' => 'link-sub-1'])->assertRedirect(route('account'))->assertSessionHasErrors(['link' => __('auth.provider_busy')]);
+
+        expect(Identity::query()->count())->toBe(0);
+    });
+
     it('links an oidc identity to a passkey-only account after a fresh passkey assertion', function () {
         [$user, $authenticator] = passkeyOnlyAccount();
         $provider = oidcProvider();
@@ -420,6 +431,29 @@ describe('Plex', function () {
         session(['plex.pin' => [...session('plex.pin'), 'intent' => 'link']]);
         fakePlex()->approve();
         $this->get(route('plex.callback'))->assertSessionHasErrors(['link' => __('identities.refused.no_intent')]);
+
+        expect(Identity::query()->count())->toBe(0);
+    });
+
+    it('says that the provider does not answer when no request to it is free to start', function () {
+        [$user] = passkeyOnlyAccount();
+        $this->actingAs($user)->withSession(linkProof($user));
+        keepSession();
+        allProviderPlacesTaken();
+
+        $this->post(route('account.identities.link'), ['method' => 'plex'])->assertSessionHasErrors(['link' => __('auth.provider_busy')]);
+
+        expect(Identity::query()->count())->toBe(0);
+    });
+
+    it('says that plex does not answer when the way back cannot ask it', function () {
+        [$user] = passkeyOnlyAccount();
+        $this->actingAs($user)->withSession(linkProof($user));
+        keepSession();
+        $this->post(route('account.identities.link'), ['method' => 'plex'])->assertRedirect();
+        allProviderPlacesTaken();
+
+        $this->get(route('plex.callback'))->assertRedirect(route('account'))->assertSessionHasErrors(['link' => __('auth.provider_busy')]);
 
         expect(Identity::query()->count())->toBe(0);
     });

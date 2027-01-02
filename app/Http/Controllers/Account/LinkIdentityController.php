@@ -22,6 +22,7 @@ use App\Identity\Oidc\OidcProviderRegistry;
 use App\Identity\Oidc\OidcSignInFailed;
 use App\Identity\Plex\PlexPinFlow;
 use App\Identity\Plex\PlexSignInFailed;
+use App\Identity\ProviderBusy;
 use App\Mfa\ConfirmationProofs;
 use App\Mfa\SecurityAction;
 use App\Models\User;
@@ -84,7 +85,7 @@ final class LinkIdentityController extends Controller
             $this->intents->forget($request->session());
             Log::info('Linking a sign-in method not started', ['method' => $target->value, 'reason' => $failed->reason]);
 
-            return back()->withErrors(['link' => __('identities.refused.'.LinkRefused::FAILED)]);
+            return back()->withErrors(['link' => ProviderBusy::caused($failed) ? __('auth.provider_busy') : __('identities.refused.'.LinkRefused::FAILED)]);
         }
 
         // An Inertia visit cannot follow a redirect to another site: it is told to load the page.

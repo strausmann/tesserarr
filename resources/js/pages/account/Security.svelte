@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import { Link, page, router } from '@inertiajs/svelte';
     import { Passkeys } from '@laravel/passkeys';
+    import { tick } from 'svelte';
     import TotpSetup from '@/components/account/TotpSetup.svelte';
     import Dialog from '@/components/ui/Dialog.svelte';
     import Field from '@/components/ui/Field.svelte';
@@ -137,8 +138,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     let problem = $state('');
     let busy = $state(false);
+    let problemNote = $state<HTMLParagraphElement>();
     let editing = $state<Passkey | null>(null);
     let editOpen = $state(false);
+    let nameProblem = $state('');
+    let removeProblem = $state('');
+    let nameNote = $state<HTMLParagraphElement>();
+    let removeNote = $state<HTMLParagraphElement>();
+    // A dialog on a short screen scrolls inside: the refusal is brought into its visible part.
+    $effect(() => {
+        if (nameProblem) {
+            nameNote?.scrollIntoView?.({ block: 'nearest' });
+        }
+    });
+    $effect(() => {
+        if (removeProblem) {
+            removeNote?.scrollIntoView?.({ block: 'nearest' });
+        }
+    });
     let newName = $state('');
 
     const when = (iso: string | null) =>
@@ -170,6 +187,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             }
         } catch (error) {
             problem = explainPasskeyError(error, rpId).message;
+            await tick();
+            // The button may stand at the lower edge of the screen, or above an on-screen keyboard.
+            problemNote?.scrollIntoView?.({ block: 'nearest' });
         } finally {
             busy = false;
         }
@@ -178,11 +198,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function edit(passkey: Passkey): void {
         editing = passkey;
         newName = passkey.name;
+        nameProblem = '';
+        removeProblem = '';
         editOpen = true;
     }
 
     async function rename(event: SubmitEvent): Promise<void> {
         event.preventDefault();
+        // Whatever is begun here takes both earlier refusals away.
+        nameProblem = '';
+        removeProblem = '';
         const target = editing;
         if (
             target === null ||
@@ -196,11 +221,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         router.patch(
             `/user/passkeys/${target.id}`,
             { name: newName.trim() },
-            { preserveScroll: true, onSuccess: () => (editOpen = false) },
+            {
+                preserveScroll: true,
+                onSuccess: () => (editOpen = false),
+                onError: (refused) =>
+                    (nameProblem = refused.name ?? refused.confirmation ?? ''),
+            },
         );
     }
 
     async function remove(): Promise<void> {
+        nameProblem = '';
+        removeProblem = '';
         const target = editing;
         if (
             target === null ||
@@ -214,6 +246,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         router.delete(`/user/passkeys/${target.id}`, {
             preserveScroll: true,
             onSuccess: () => (editOpen = false),
+            // Said at the button that asked, in the dialog: the page behind it cannot be reached while it is open.
+            onError: (refused) =>
+                (removeProblem =
+                    refused.login_method ?? refused.confirmation ?? ''),
         });
     }
 </script>
@@ -231,6 +267,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('account.passkeys.add')}
         </button>
     </div>
+    <!-- At the button that asked, not under a list that can be longer than the screen. -->
+    {#if problem}
+        <p bind:this={problemNote} class="tr-error" role="alert">{problem}</p>
+    {/if}
     {#if list.length === 0}
         <p class="tr-sub">{t('account.passkeys.empty')}</p>
     {:else}
@@ -266,9 +306,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </li>
             {/each}
         </ul>
-    {/if}
-    {#if problem}
-        <p class="tr-error" role="alert">{problem}</p>
     {/if}
 </section>
 
@@ -368,6 +405,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         >
             {t('account.passkeys.save_name')}
         </button>
+        {#if nameProblem}
+            <p bind:this={nameNote} class="tr-error" role="alert">
+                {nameProblem}
+            </p>
+        {/if}
     </form>
     <section aria-labelledby="h-passkey-danger" class="flex flex-col gap-2">
         <h3 id="h-passkey-danger" class="font-bold">
@@ -381,5 +423,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         >
             {t('account.passkeys.remove')}
         </button>
+        {#if removeProblem}
+            <p bind:this={removeNote} class="tr-error" role="alert">
+                {removeProblem}
+            </p>
+        {/if}
     </section>
 </Dialog>

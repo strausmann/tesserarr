@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Identity\LinkIntentService;
 use App\Identity\LinkRefused;
 use App\Identity\LoginMethod;
+use App\Identity\ProviderBusy;
 use App\Identity\SignInGate;
 use App\Identity\SignInRefused;
 use App\Identity\SignInWay;
@@ -161,7 +162,7 @@ final class OidcLoginController extends Controller
         Log::info('OIDC link refused', ['provider' => (int) $provider->getKey(), 'reason' => $refused->reason, 'detail' => $detail]);
         $this->intents->forget($request->session());
 
-        return redirect()->route('account')->withErrors(['link' => $refused->shown()]);
+        return redirect()->route('account')->withErrors(['link' => ProviderBusy::caused($refused) ? __('auth.provider_busy') : $refused->shown()]);
     }
 
     /** The callback address registered at the provider, from APP_URL. */
@@ -173,7 +174,7 @@ final class OidcLoginController extends Controller
     private function failed(Request $request, OidcProvider $provider, ?OidcFlow $flow, OidcSignInFailed $failed): RedirectResponse
     {
         Log::info('OIDC sign-in refused', ['provider' => (int) $provider->getKey(), 'reason' => $failed->reason]);
-        $message = match ($failed->reason) {
+        $message = ProviderBusy::caused($failed) ? __('auth.provider_busy') : match ($failed->reason) {
             OidcSignInFailed::NO_ACCOUNT => __('oidc.no_account'),
             OidcSignInFailed::DISABLED => __('auth.way_disabled'),
             default => __('oidc.failed'),

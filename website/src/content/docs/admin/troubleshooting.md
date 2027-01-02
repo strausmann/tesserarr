@@ -24,6 +24,7 @@ description: First checks when something does not work.
 | The self-test fails for *Queue worker*, *Scheduler* or *Live updates* | `docker compose ps`, then `docker compose logs <service>` for `worker`, `scheduler` or `reverb`; `docker compose restart <service>` starts it again. |
 | Sign-in through OpenID Connect or the header guard fails, or the provider is down | Sign in with a password or passkey. An account that has neither gets a way back with `docker compose exec web php artisan tesserarr:invite:recovery <username>` ([invitations](/tesserarr/admin/invitations/)). For the header guard the log names a reason word ([header sign-in](/tesserarr/admin/login-methods/#header-sign-in-behind-a-forward-auth-proxy)). |
 | Sign-in through OpenID Connect ends on the sign-in page with "did not work", and the log says `OIDC sign-in refused` with reason `token` | The ID token was refused. Check the clocks of both hosts, the client ID and the signing algorithm. The provider also has to put the `nonce` of the request into the ID token, as OpenID Connect requires: a token without it, or with another value, is refused. |
+| A sign-in through OpenID Connect or Plex says "The sign-in service is not answering right now" | The provider does not answer, or only after seconds: check it and the network path to it. To keep the rest of Tesserarr answering, only a part of the web server's threads waits for providers; further sign-ins are turned away after a short wait, until one of them is done. |
 
 This page grows with every release.
 

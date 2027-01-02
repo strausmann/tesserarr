@@ -5,6 +5,7 @@
 
 declare(strict_types=1);
 
+use App\Identity\LoginMethodGuard;
 use App\Models\User;
 use App\Runtime\E2eImage;
 use App\Runtime\InstanceRole;
@@ -101,6 +102,19 @@ it('gives the colleague an authenticator app, one passkey and one connected way,
         ->and($user->passkeys()->sole()->name)->toBe('E2E Key')
         ->and($user->identities()->count())->toBe(1)
         ->and($user->identities()->sole()->method)->toBe('plex');
+});
+
+it('gives the sole account one passkey as its only way to sign in, once', function () {
+    bootE2eImage($this->root);
+
+    $this->get('/_testing/login/sole');
+    $this->get('/_testing/login/sole');
+
+    $user = User::query()->sole();
+    expect($user->passkeys()->count())->toBe(1)
+        ->and($user->identities()->count())->toBe(0)
+        ->and($user->pgp_public_key)->not->toBeNull()
+        ->and(app(LoginMethodGuard::class)->methods($user))->toBe(1);
 });
 
 it('leaves the friend without any second factor, passkey or connected way', function () {

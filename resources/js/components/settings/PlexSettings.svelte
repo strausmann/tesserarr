@@ -28,9 +28,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         (page.props as { errors?: { plex?: Record<string, string> } }).errors
             ?.plex ?? {},
     );
+    // Taken over only when the stored value changes: another form of this page brings the same values as new props,
+    // and a choice that was not yet saved stays.
+    const storedEnabled = $derived(plex.enabled);
+    const storedTrust = $derived(plex.mfa_trust);
     $effect.pre(() => {
-        enabled = plex.enabled;
-        trust = plex.mfa_trust;
+        enabled = storedEnabled;
+    });
+    $effect.pre(() => {
+        trust = storedTrust;
     });
 
     // Locked like this with `aria-disabled` too: a `disabled` button would drop the focus after a cancel or a save.

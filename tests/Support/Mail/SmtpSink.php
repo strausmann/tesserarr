@@ -30,10 +30,16 @@ final class SmtpSink
             throw new RuntimeException('The SMTP sink did not start.');
         }
         $this->process = $process;
-        for ($i = 0; $i < 100 && ! is_file($portFile); $i++) {
+        // Generous for a loaded CI runner; a sink that is up ends the wait at once.
+        for ($i = 0; $i < 500 && ! is_file($portFile); $i++) {
             usleep(20_000);
         }
-        $this->port = (int) @file_get_contents($portFile);
+        $port = is_file($portFile) ? (int) file_get_contents($portFile) : 0;
+        if ($port < 1) {
+            $this->stop();
+            throw new RuntimeException('The SMTP sink reported no port within 10 seconds.');
+        }
+        $this->port = $port;
     }
 
     /** The DATA of the message, once the client sent it. */

@@ -58,8 +58,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let expanded = $state<Record<number, boolean>>({});
 
     let q = $state('');
+    // Only when the search of the page changes, not whenever the props arrive again: what is being typed stays.
+    const searched = $derived(filters.q ?? '');
     $effect(() => {
-        q = filters.q ?? '';
+        q = searched;
     });
 
     function apply(change: Partial<Filters>): void {

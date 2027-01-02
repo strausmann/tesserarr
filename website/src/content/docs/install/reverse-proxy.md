@@ -133,8 +133,9 @@ PHP. Measured with this setup:
 
 With less than 2 GiB such an attack can restart the container. Beyond the measured numbers it can do so with 2 GiB, too.
 The container then starts again (`restart: unless-stopped`), and sign-ins of the moment are lost.
-Nothing in the container limits the number of connections. If Tesserarr is reachable from the internet, limit
-connections per client in your proxy.
+Nothing in the container limits the number of connections or requests. If Tesserarr is reachable from the internet, your
+proxy must limit both connections and requests per visitor: in a measurement, 1,000 simultaneous plain page views from
+one address delayed answers by more than 10 seconds.
 
 A request address above 8 KiB is answered with `414`, and a `Referer` header above 2 KiB is ignored.
 

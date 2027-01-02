@@ -32,9 +32,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         (page.props as { errors?: { header?: Record<string, string> } }).errors
             ?.header ?? {},
     );
+    // Taken over only when the stored value changes: another form of this page brings the same values as new props,
+    // and a choice that was not yet saved stays.
+    const storedEnabled = $derived(header.enabled);
+    const storedTrust = $derived(header.mfa_trust);
     $effect.pre(() => {
-        enabled = header.enabled;
-        trust = header.mfa_trust;
+        enabled = storedEnabled;
+    });
+    $effect.pre(() => {
+        trust = storedTrust;
     });
 
     // Locked like this with `aria-disabled` too: a `disabled` button would drop the focus after a cancel or a save.

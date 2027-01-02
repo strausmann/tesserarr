@@ -15,6 +15,7 @@ use App\Mfa\ProofKind;
 use App\Mfa\RecoveryCodes;
 use App\Mfa\SecurityAction;
 use App\Mfa\SessionAuthContext;
+use App\Mfa\StorePasskeyForLiveSession;
 use App\Models\User;
 use App\Runtime\E2eImage;
 use Illuminate\Cache\RateLimiter;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
+use ParagonIE\ConstantTime\Base64UrlSafe;
 
 /**
  * Signs a browser test in as the fixture account of a role.
@@ -39,9 +41,12 @@ final class E2eLoginController extends Controller
      * "user" with something to show: an authenticator app, a passkey and a connected way, for the dialogs of the
      * keyboard cases that need them (the friend stays without any, other views count on that). The leaver is the
      * account e2e/remove-account.spec.ts removes; it exists only while that spec runs. The recovered one is as a
-     * recovery leaves an account (e2e/recovery-notice.spec.ts), again on every sign-in.
+     * recovery leaves an account (e2e/recovery-notice.spec.ts), again on every sign-in. The full one holds as many
+     * passkeys as an account may (e2e/passkey-limit.spec.ts). The sole one signs in with its one passkey and nothing
+     * else: removing it is refused (e2e/refusals-in-sight.spec.ts). It has a stored key too, whose removal the same spec
+     * sends without the confirmation.
      */
-    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER, 'leaver' => Roles::USER, 'recovered' => Roles::USER];
+    public const ROLES = ['friend' => Roles::USER, 'operator' => Roles::OPERATOR, 'colleague' => Roles::USER, 'leaver' => Roles::USER, 'recovered' => Roles::USER, 'full' => Roles::USER, 'sole' => Roles::USER];
 
     public function __invoke(Request $request, string $role): RedirectResponse
     {
@@ -76,7 +81,20 @@ final class E2eLoginController extends Controller
             SessionAuthContext::proveSecondFactor($request->session(), $user);
             app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::AllowSignIn, ProofKind::Totp);
         }
-        if ($role === 'operator' || $role === 'colleague') {
+        if ($role === 'full') {
+            SessionAuthContext::proveSecondFactor($request->session(), $user);
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::AddPasskey, ProofKind::Passkey);
+            // And the refused link of e2e/refusals-in-sight.spec.ts.
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::LinkIdentity, ProofKind::Passkey);
+        }
+        if ($role === 'sole') {
+            SessionAuthContext::proveSecondFactor($request->session(), $user);
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RenamePasskey, ProofKind::Passkey);
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::RemovePasskey, ProofKind::Passkey);
+            app(ConfirmationProofs::class)->issue($request->session(), $user, SecurityAction::PgpKey, ProofKind::Passkey);
+        }
+        // `?unproved=1` leaves the factor unproved, for the challenge itself (e2e/mfa-challenge.spec.ts).
+        if (($role === 'operator' || $role === 'colleague') && ! $request->boolean('unproved')) {
             SessionAuthContext::proveSecondFactor($request->session(), $user);
         }
         // The fixture accounts have no password anybody knows: their session
@@ -128,12 +146,42 @@ final class E2eLoginController extends Controller
         if ($role === 'recovered') {
             $this->equipRecovered($user);
         }
+        if ($role === 'full') {
+            $this->equipFull($user);
+        }
+        if ($role === 'sole') {
+            $this->equipSole($user);
+        }
         if ($role === 'operator' && $user->two_factor_confirmed_at === null) {
             $user->forceFill([
                 'two_factor_secret' => encrypt(app(TwoFactorAuthenticationProvider::class)->generateSecretKey()),
                 'two_factor_confirmed_at' => now(),
             ])->save();
             app(RecoveryCodes::class)->regenerate($user, 'totp', 'totp');
+        }
+    }
+
+    /** One passkey, the password switched off, no linked sign-in, and a stored key nothing is ever sent to. */
+    private function equipSole(User $user): void
+    {
+        $user->forceFill([
+            'password_disabled_at' => now(),
+            'pgp_public_key' => "-----BEGIN PGP PUBLIC KEY BLOCK-----\ne2e\n-----END PGP PUBLIC KEY BLOCK-----",
+        ])->save();
+        $user->passkeys()->firstOrCreate(
+            ['credential_id' => Base64UrlSafe::encodeUnpadded('e2e-sole-key')],
+            ['name' => 'E2E Only Key', 'credential' => ['aaguid' => '00000000-0000-0000-0000-000000000000']],
+        );
+    }
+
+    /** As many passkeys as an account may hold, none of which a device has. */
+    private function equipFull(User $user): void
+    {
+        for ($key = 1; $key <= StorePasskeyForLiveSession::MAX_PASSKEYS; $key++) {
+            $user->passkeys()->firstOrCreate(
+                ['credential_id' => Base64UrlSafe::encodeUnpadded("e2e-full-key-{$key}")],
+                ['name' => "E2E Key {$key}", 'credential' => ['aaguid' => '00000000-0000-0000-0000-000000000000']],
+            );
         }
     }
 

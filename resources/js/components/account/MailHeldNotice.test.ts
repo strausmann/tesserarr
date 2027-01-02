@@ -146,6 +146,25 @@ describe('mail held back', () => {
         );
     });
 
+    it('says a release refused for want of a confirmation at its button, in sight', async () => {
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        await render({ releasable: true });
+        button('account.pgp.hold.release')!.click();
+        await settle();
+        button('account.pgp.hold.release_confirm')!.click();
+        await settle();
+        const options = inertia.router.delete.mock.calls[0][1];
+        options.onError({ confirmation: 'confirm again' });
+        await options.onFinish();
+        await settle();
+
+        const alert = document.querySelector('[role="alert"]')!;
+        expect(alert.textContent?.trim()).toBe('confirm again');
+        expect(scrolled.mock.contexts).toContain(alert);
+        expect(document.activeElement).toBe(button('account.pgp.hold.release'));
+    });
+
     it.each([
         [true, true],
         [false, false],
