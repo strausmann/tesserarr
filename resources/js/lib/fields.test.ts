@@ -2,12 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-    enterHint,
-    enterMovesOn,
-    fieldPurposes,
-    focusFirstInvalid,
-} from './fields';
+import { enterHint, enterMovesOn, fieldPurposes } from './fields';
 
 describe('fieldPurposes', () => {
     // type, inputmode, autocomplete, autocapitalize, autocorrect, spellcheck, clearable
@@ -119,19 +114,5 @@ describe('enterHint and enterMovesOn', () => {
         el('f').focus();
         expect(enterMovesOn(el('f'))).toBe(false);
         expect(enterMovesOn(el('h'))).toBe(false);
-    });
-});
-
-describe('focusFirstInvalid', () => {
-    it('focuses the first invalid field', () => {
-        document.body.innerHTML =
-            '<input id="ok"><input id="x" aria-invalid="true"><input id="y" aria-invalid="true">';
-        expect(focusFirstInvalid(document)?.id).toBe('x');
-        expect(document.activeElement?.id).toBe('x');
-    });
-
-    it('returns null when nothing is invalid', () => {
-        document.body.innerHTML = '<input aria-invalid="false">';
-        expect(focusFirstInvalid(document)).toBeNull();
     });
 });

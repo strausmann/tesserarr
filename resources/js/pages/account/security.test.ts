@@ -272,8 +272,6 @@ describe('Passkeys in My account', () => {
                     ? inertia.router.delete.mock.calls.at(-1)![1]
                     : inertia.router.patch.mock.calls.at(-1)![2]
             ) as { onError: (errors: Record<string, string>) => void };
-            const scrolled = vi.fn();
-            Element.prototype.scrollIntoView = scrolled;
             options.onError({ [key]: 'said by the server' });
             flushSync();
 
@@ -281,7 +279,6 @@ describe('Passkeys in My account', () => {
                 'dialog [role="alert"], [role="dialog"] [role="alert"]',
             );
             expect(alert?.textContent?.trim()).toBe('said by the server');
-            expect(scrolled.mock.contexts).toContain(alert);
         },
     );
 

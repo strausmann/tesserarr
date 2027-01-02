@@ -143,19 +143,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let editOpen = $state(false);
     let nameProblem = $state('');
     let removeProblem = $state('');
-    let nameNote = $state<HTMLParagraphElement>();
-    let removeNote = $state<HTMLParagraphElement>();
-    // A dialog on a short screen scrolls inside: the refusal is brought into its visible part.
-    $effect(() => {
-        if (nameProblem) {
-            nameNote?.scrollIntoView?.({ block: 'nearest' });
-        }
-    });
-    $effect(() => {
-        if (removeProblem) {
-            removeNote?.scrollIntoView?.({ block: 'nearest' });
-        }
-    });
     let newName = $state('');
 
     const when = (iso: string | null) =>
@@ -406,7 +393,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('account.passkeys.save_name')}
         </button>
         {#if nameProblem}
-            <p bind:this={nameNote} class="tr-error" role="alert">
+            <p class="tr-error" role="alert">
                 {nameProblem}
             </p>
         {/if}
@@ -424,7 +411,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('account.passkeys.remove')}
         </button>
         {#if removeProblem}
-            <p bind:this={removeNote} class="tr-error" role="alert">
+            <p class="tr-error" role="alert">
                 {removeProblem}
             </p>
         {/if}

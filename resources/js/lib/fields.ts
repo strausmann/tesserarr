@@ -192,19 +192,3 @@ export function enterMovesOn(input: HTMLInputElement): boolean {
 
     return true;
 }
-
-/**
- * After a form was sent and came back with errors: focus the first field
- * that is marked invalid and scroll it into the middle of the screen.
- * Returns the field, or null when none is invalid.
- */
-export function focusFirstInvalid(root: ParentNode): HTMLElement | null {
-    const field = root.querySelector<HTMLElement>('[aria-invalid="true"]');
-    if (!field) {
-        return null;
-    }
-    field.focus({ preventScroll: true });
-    field.scrollIntoView?.({ block: 'center' });
-
-    return field;
-}

@@ -45,7 +45,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let busy = $state(false);
     let failed = $state('');
     let heading = $state<HTMLHeadingElement>();
-    let failedNote = $state<HTMLParagraphElement>();
 
     function way(method: string, name: string | null): string {
         if (method === 'password') {
@@ -89,7 +88,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 ) {
                     pressed?.focus();
                 }
-                failedNote?.scrollIntoView?.({ block: 'nearest' });
             }
         },
     };
@@ -280,7 +278,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </li>
         </ul>
         {#if failed}
-            <p bind:this={failedNote} class="tr-field-error" role="alert">
+            <p class="tr-field-error" role="alert">
                 {failed}
             </p>
         {/if}

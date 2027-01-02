@@ -146,9 +146,7 @@ describe('mail held back', () => {
         );
     });
 
-    it('says a release refused for want of a confirmation at its button, in sight', async () => {
-        const scrolled = vi.fn();
-        Element.prototype.scrollIntoView = scrolled;
+    it('says a release refused for want of a confirmation at its button', async () => {
         await render({ releasable: true });
         button('account.pgp.hold.release')!.click();
         await settle();
@@ -161,7 +159,6 @@ describe('mail held back', () => {
 
         const alert = document.querySelector('[role="alert"]')!;
         expect(alert.textContent?.trim()).toBe('confirm again');
-        expect(scrolled.mock.contexts).toContain(alert);
         expect(document.activeElement).toBe(button('account.pgp.hold.release'));
     });
 

@@ -235,9 +235,7 @@ describe('connected sign-in methods', () => {
         expect(document.querySelector('[role="alert"]')).toBeNull();
     });
 
-    it('says a refused disconnect once, in the dialog, and brings it into view', async () => {
-        const scrolled = vi.fn();
-        Element.prototype.scrollIntoView = scrolled;
+    it('says a refused disconnect once, in the dialog', async () => {
         await render({});
         button('account.ways.edit')!.click();
         await settle();
@@ -252,7 +250,6 @@ describe('connected sign-in methods', () => {
             'said once',
         ]);
         expect(alerts[0]!.closest('[role="dialog"]')).not.toBeNull();
-        expect(scrolled.mock.contexts).toContain(alerts[0]);
     });
 
     it('takes the refusal of a connect away once a way is opened to disconnect', async () => {
@@ -272,9 +269,7 @@ describe('connected sign-in methods', () => {
         expect(document.querySelector('[role="alert"]')).toBeNull();
     });
 
-    it('keeps its place on a refused connect and brings the message into view', async () => {
-        const scrolled = vi.fn();
-        Element.prototype.scrollIntoView = scrolled;
+    it('says why a connect was refused', async () => {
         await render({
             targets: [{ method: 'plex', provider: null, name: null }],
         });
@@ -287,7 +282,6 @@ describe('connected sign-in methods', () => {
 
         const alert = document.querySelector('[role="alert"]')!;
         expect(alert.textContent).toBe('confirm again');
-        expect(scrolled.mock.contexts).toContain(alert);
     });
 
     it('lets a stale identity be disconnected even when it sits next to the only usable way', async () => {

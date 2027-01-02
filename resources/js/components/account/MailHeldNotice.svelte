@@ -25,7 +25,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let releaseButton = $state<HTMLButtonElement>();
     let message = $state<HTMLParagraphElement>();
     // A release the server refused for want of a confirmation is said where it was asked for.
-    let refusalNote = $state<HTMLParagraphElement>();
     onDestroy(clearKeyRefusal);
 
     function toKeyField(): void {
@@ -69,7 +68,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 if (keyRefusal.at === 'release') {
                     await tick();
                     releaseButton?.focus({ preventScroll: true });
-                    refusalNote?.scrollIntoView?.({ block: 'nearest' });
                 }
             },
         });
@@ -132,7 +130,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <!-- Outside the block above: the hold may be gone by the time the answer is here. -->
 {#if keyRefusal.at === 'release' && keyRefusal.message}
-    <p bind:this={refusalNote} class="tr-error" role="alert">
+    <p class="tr-error" role="alert">
         {keyRefusal.message}
     </p>
 {/if}

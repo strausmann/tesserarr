@@ -45,6 +45,7 @@ const { page } =
     await import('@/pages/admin/settings/mail-page.test-support.svelte');
 const { reactive } =
     await import('@/components/users/second-factors.test-support.svelte');
+const { watchRefusals } = await import('@/lib/refusals');
 const { default: MfaChallenge } = await import('./MfaChallenge.svelte');
 const { default: MfaEnroll } = await import('./MfaEnroll.svelte');
 
@@ -277,6 +278,15 @@ describe('The challenge after a refused code', () => {
     ])(
         'moves the focus to the refused field after %s, where its message is read',
         async (_, inField) => {
+            // lib/refusals.ts moves the focus: it is told of the visit as the router tells it.
+            const told: Record<string, (event: CustomEvent) => void> = {};
+            const stop = watchRefusals({
+                on: (type: string, handler: (event: CustomEvent) => void) => {
+                    told[type] = handler;
+
+                    return () => delete told[type];
+                },
+            } as never);
             const props = reactive({ mode: 'sign_in', ways: ['totp'] });
             await render(MfaChallenge, props);
             const field = type('input[autocomplete="one-time-code"]', '000000');
@@ -286,14 +296,18 @@ describe('The challenge after a refused code', () => {
             const arrivals = vi.fn();
             field.addEventListener('focus', arrivals);
             field.form!.requestSubmit();
-            const options = inertia.router.post.mock.calls.at(-1)![2] as {
-                onError: () => void;
-                onFinish: () => void;
-            };
+            told.start!(
+                new CustomEvent('start', { detail: { visit: { id: 'v' } } }),
+            );
             page.props = { ...page.props, errors: { code: 'Wrong.' } };
-            options.onError();
-            options.onFinish();
+            told.error!(
+                new CustomEvent('error', {
+                    detail: { errors: { code: 'Wrong.' }, visitId: 'v' },
+                }),
+            );
             await settle();
+            await settle();
+            stop();
 
             expect(document.activeElement).toBe(field);
             expect(arrivals).toHaveBeenCalledOnce();
