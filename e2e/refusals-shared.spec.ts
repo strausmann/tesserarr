@@ -130,3 +130,4 @@ for (const viewport of [
             await page.evaluate(() => document.activeElement?.tagName),
         ).not.toBe('INPUT');
     });
+}

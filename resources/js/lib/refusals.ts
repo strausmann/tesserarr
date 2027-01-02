@@ -200,10 +200,7 @@ function present(
         invalid.find((one) => from?.contains(one)) ??
         null;
     const moved =
-        !!origin &&
-        !!field &&
-        !typingElsewhere(from ?? root) &&
-        focus(field);
+        !!origin && !!field && !typingElsewhere(from ?? root) && focus(field);
     if (moved) {
         reveal(field!, 'center');
     }
