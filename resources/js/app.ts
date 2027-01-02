@@ -16,6 +16,7 @@ import { keepFocus } from '@/lib/keep-focus';
 import { guardHistory, noteAccount, timeRequests } from '@/lib/history-guard';
 import { applyDocumentLanguage } from '@/lib/i18n';
 import { sayRefused } from '@/lib/refused-request';
+import { watchDoubleSends } from '@/lib/double-send';
 import { watchRefusals } from '@/lib/refusals';
 import { initializeTheme, setDefaultAppearance } from '@/lib/theme.svelte';
 import { keepInertiaQuiet, watchThrottled } from '@/lib/throttled';
@@ -104,6 +105,9 @@ keepInertiaQuiet(router);
 // Every other refusal of a visit or form: the focus on the refused field, or the message in sight and read out
 // (lib/refusals.ts).
 watchRefusals(router);
+
+// Enter and then a click sends once (lib/double-send.ts).
+watchDoubleSends(router);
 
 // A body or address the server refuses for its size (413, 414) says so with a toast (lib/refused-request.ts).
 sayRefused(router);

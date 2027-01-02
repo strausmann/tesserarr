@@ -127,9 +127,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             open = false;
             ondone();
         } else {
-            codeError = result.message || t('account.totp.code_failed');
-            code = '';
-            void showRefusal({ code: codeError }, form);
+            const message = result.message || t('account.totp.code_failed');
+            if (result.field !== '') {
+                codeError = message;
+                code = '';
+            } else {
+                // Never judged (network, rate limit, fault of the server): the code stays, its field is not marked.
+                error = message;
+            }
+            void showRefusal({ code: message }, form);
         }
     }
 </script>

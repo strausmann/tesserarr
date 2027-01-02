@@ -565,15 +565,25 @@ One place shows it for every page and dialog, so a new form has little to do (`r
 
 - **An Inertia form or visit: nothing but the marking.** Put the message at its field: `error` of `Field` or `Segmented`,
   or for an own control `aria-invalid="true"` plus `aria-describedby` naming the element with the message. After the
-  answer, the first refused field of the form or dialog that was sent gets the focus and comes into view. A button that
-  is no form, and a request with `async: true` (polling), move no focus.
+  answer, the first refused field of the form or dialog that was sent gets the focus and comes into view. The focus is
+  not moved for a button that is no form, or when the person has put it elsewhere since sending.
 - **A message that no field carries** (`confirmation`, `login_method`, any other key) may be shown where it belongs, in a
   `role="alert"` of its own. Whatever the page or dialog does not show appears in the shared place, so nothing is
   swallowed. "Shown" means that a visible element contains the message text; a page that words a message itself, from a
   code, marks that element with `data-refusal="<key>"`.
-- **A request answered in JSON** calls `showRefusal(errors, form)` once the messages are in the component's state.
-  `layouts/toasters.test.ts` fails for a component that reads `result.errors` without it.
+- **A background request** (`async: true`, polling) follows the same rules, but moves no focus and leaves what the shared
+  place already shows. An answer for a page the person has left is dropped. `layouts/toasters.test.ts` lists every
+  `async: true`.
+- **A request answered in JSON** calls `showRefusal(errors, form)` once the messages are in the component's state, with
+  the form taken before the first `await`. `layouts/toasters.test.ts` counts those calls, and fails for a component that
+  reads `result.errors`, `result.message` or `result.reason` without one and without being listed there.
+- **Only what the server judged is a field's error.** A network failure, the rate limit or a fault of the server says
+  nothing about the input: show it in a `role="alert"` of its own, keep what was typed, and do not set `aria-invalid`.
 - Do not add a `scrollIntoView` or a focus move of your own for a refusal.
+- **A section that opens and closes** (`<details>`) is bound (`bind:open`), not set from data: an attribute is written
+  again with other changes around it, and the section would close over a refusal.
+- A second, identical change sent while the first is on its way is held back (`resources/js/lib/double-send.ts`), so a
+  form needs no guard of its own against Enter plus a click.
 - The message comes translated from the server: `__()` with a key that has a German text
   (`tests/Feature/GermanRefusalsTest.php`). `SetLocale` runs right after the session, before the sign-in check, the rate
   limit and the confirmation check. What refuses earlier (the global checks, the session limits, another site's

@@ -290,6 +290,63 @@ describe('the confirmation dialog', () => {
     });
 });
 
+describe('a refused proof', () => {
+    const field = () =>
+        document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+
+    // Without this the dialog is silent and the focus stays on the button (components with a JSON answer).
+    it('takes the focus to the field the server refused', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                async () =>
+                    new Response(
+                        JSON.stringify({ errors: { code: ['Wrong code.'] } }),
+                        { status: 422 },
+                    ),
+            ),
+        );
+        await open(['totp']);
+        type('000000');
+        button('confirmation.confirm').focus();
+        await submit();
+
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(field());
+    });
+
+    it.each([
+        ['no answer', null],
+        ['the rate limit', 429],
+        ['a fault of the server', 500],
+    ])(
+        'says %s without calling the code wrong, and keeps it',
+        async (_, status) => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => {
+                    if (status === null) {
+                        throw new TypeError('offline');
+                    }
+
+                    return new Response('{}', { status });
+                }),
+            );
+            await open(['totp']);
+            type('000000');
+            await submit();
+
+            expect(field().getAttribute('aria-invalid')).not.toBe('true');
+            expect(field().value).toBe('000000');
+            expect(
+                document.querySelector(
+                    '[role="dialog"] .tr-error[role="alert"]',
+                )?.textContent,
+            ).not.toBe('');
+        },
+    );
+});
+
 describe('an answer that comes after "Cancel"', () => {
     /** Asks for a second, different change and tells what became of it. */
     async function openOther(): Promise<{ result: () => unknown }> {

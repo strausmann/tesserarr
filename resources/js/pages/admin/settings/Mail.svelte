@@ -218,6 +218,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             safeHttpsUrl(pending?.device?.verification_uri),
     );
 
+    // The section of token and app password stands open where it is the only way. Bound, not set from the ways: an
+    // attribute is written again with every change around it and would close what the person opened, refusal and all.
+    let secretOpen = $state(false);
+    $effect(() => {
+        const methods = pending?.methods;
+        if (
+            methods &&
+            !methods.includes('device') &&
+            !methods.includes('code')
+        ) {
+            secretOpen = true;
+        }
+    });
+
     let confirmDisconnect = $state(false);
     const encryptions = $derived(
         ['starttls', 'tls', 'auto'].map((v) => ({
@@ -581,13 +595,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         </details>
                     {/if}
 
-                    <details
-                        class="tr-details"
-                        open={
-                            !pending.methods.includes('device') &&
-                            !pending.methods.includes('code')
-                        }
-                    >
+                    <details class="tr-details" bind:open={secretOpen}>
                         <summary>{t('mail_settings.secret.title')}</summary>
                         <Segmented
                             id="secret-method"

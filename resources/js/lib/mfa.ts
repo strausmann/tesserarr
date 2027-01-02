@@ -17,6 +17,7 @@ import { appFetch } from './updates.svelte';
  */
 export type MfaWay = 'passkey' | 'totp' | 'recovery';
 
+/** `field` names the input the server judged and refused; it is '' for anything else, which is no fault of an input. */
 export type MfaResult =
     | { ok: true }
     | { ok: false; field: string; message: string };
@@ -49,7 +50,7 @@ async function refusal(
     response: Response,
     fields: string[],
 ): Promise<MfaResult> {
-    let field = fields[0];
+    let field = '';
     let message = '';
     // The rate limit is no wrong code: its own text, with the wait (lib/throttled.ts), shown where the refusal is.
     if (isThrottled(response.status)) {

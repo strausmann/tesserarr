@@ -45,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let loading = $state(false);
     let busy = $state(false);
     let error = $state('');
+    let refusedField = $state(false);
     let code = $state('');
     let password = $state('');
     let open = $state(false);
@@ -100,7 +101,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 ? confirmWithCode(action, code)
                 : confirmWithPassword(action, password),
         );
-        // A refused code or password is said at its field, which gets the focus (lib/refusals.ts).
+        // A refused code or password is said at its field, which gets the focus; anything else, a line of its own
+        // (lib/refusals.ts).
         if (error !== '') {
             await showRefusal({ code: error }, form);
         }
@@ -120,6 +122,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         busy = true;
         error = '';
+        refusedField = false;
         let result: ConfirmResult;
         try {
             result = await request(asked.action);
@@ -134,6 +137,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             settleConfirmation(true);
         } else {
             error = result.message || t('confirmation.failed');
+            refusedField = result.field !== '';
         }
     }
 </script>
@@ -177,7 +181,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     purpose="one-time-code"
                     label={t('confirmation.code')}
                     bind:value={code}
-                    error={error || null}
+                    error={refusedField ? error || null : null}
                     required
                     placeholder={t('confirmation.code_placeholder')}
                 />
@@ -215,7 +219,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     purpose="password"
                     label={t('confirmation.password')}
                     bind:value={password}
-                    error={error || null}
+                    error={refusedField ? error || null : null}
                     required
                 />
                 <p class="tr-sub">
@@ -233,7 +237,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </form>
         {/if}
 
-        {#if error && !typed}
+        {#if error && !(typed && refusedField)}
             <p class="tr-error" role="alert">{error}</p>
         {/if}
 

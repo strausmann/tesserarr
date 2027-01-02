@@ -110,6 +110,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (busy) {
             return;
         }
+        // Held before anything is awaited: the binding is emptied when the page goes (lib/refusals.ts).
+        const sentFrom = form ?? null;
         // Issuing a token needs a fresh second factor (task 11).
         if (
             !(await ensureConfirmed(
@@ -139,7 +141,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             explain(result);
             void showRefusal(
                 problem ? { ...errors, form: problem } : errors,
-                form ?? null,
+                sentFrom,
             );
         }
     }

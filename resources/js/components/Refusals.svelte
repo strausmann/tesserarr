@@ -5,7 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import X from '@lucide/svelte/icons/x';
     import { t } from '@/lib/i18n';
-    import { clearRefusals, refusals } from '@/lib/refusals.svelte';
+    import { dismissRefusals } from '@/lib/refusals';
+    import { refusals } from '@/lib/refusals.svelte';
 
     /**
      * The one place for a refusal that no part of the page shows (CONTRIBUTING.md, "Web UI: refusals"; lib/refusals.ts
@@ -36,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             type="button"
             class="tr-icon-button"
             aria-label={t('refusal.dismiss')}
-            onclick={clearRefusals}
+            onclick={(event) => dismissRefusals(event.currentTarget)}
         >
             <X class="size-5" aria-hidden="true" />
         </button>

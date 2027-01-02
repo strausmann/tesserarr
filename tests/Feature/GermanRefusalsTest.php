@@ -5,12 +5,16 @@
 
 declare(strict_types=1);
 
+use App\Http\Requests\Admin\ConnectMailSecretRequest;
+use App\Http\Requests\Api\IssueTokenRequest;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Settings\SettingKey;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\Response;
 
 /*
@@ -115,6 +119,15 @@ it('words an answer made before the language is chosen in the language of the br
 it('holds the same sentences in English', function () {
     $this->get('_probe/nowhere')->assertNotFound()->assertSee(__('error_page.404.message', [], 'en'));
 });
+
+it('asks for what is missing in words, not in the names of the rule', function (FormRequest $request, array $input, string $field, string $words) {
+    app()->setLocale('de');
+
+    expect(Validator::make($input, $request->rules(), $request->messages())->errors()->first($field))->toBe($words);
+})->with([
+    'a token without permissions' => [new IssueTokenRequest, [], 'permissions', 'Wähle mindestens ein Recht.'],
+    'an app password without a username' => [new ConnectMailSecretRequest, ['method' => 'password'], 'jmap_username', 'Gib den Benutzernamen ein.'],
+]);
 
 it('has a German name for every field a rule can refuse', function () {
     $fields = [];

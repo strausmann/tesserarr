@@ -11,7 +11,8 @@ import { readViewport, scrollToReveal } from './viewport';
  *
  * - the first refused field (`aria-invalid="true"`, its message tied with `aria-describedby`) of the form or dialog
  *   the request came from gets the focus and is scrolled into sight; an action without a form or a dialog, and a
- *   background request, move no focus;
+ *   background request, move no focus, and neither does an answer for a person who has put the focus elsewhere;
+ * - an answer for a page the person has left since is dropped;
  * - a message that no part of the page shows goes to the shared refusal place (components/Refusals.svelte);
  * - a message the page shows is announced there if nothing else announces it.
  *
@@ -150,12 +151,56 @@ function focus(field: HTMLElement): boolean {
     return document.activeElement === target;
 }
 
-/** Whether moving the focus would take a person away from a field they went on to type in. */
-function typingElsewhere(origin: Element): boolean {
-    const at = document.activeElement;
+/**
+ * What a person sent with: where they were, what had the focus and what they pressed. Kept per form and dialog, and
+ * for the last send.
+ */
+type Send = {
+    order: number;
+    path: string;
+    held: Element | null;
+    pressed: Element | null;
+};
 
-    return !!at && at.matches(TYPING) && !origin.contains(at);
+const PRESSABLE = 'button, [type="submit"], [role="button"]';
+const sends = new WeakMap<Element, Send>();
+let sendCount = 0;
+
+/** The later of the sends of the form and of the dialog around it: a dialog's buttons may stand outside its form. */
+function sendOf(origin: Element | null): Send | null {
+    const dialog = origin?.closest('[role="dialog"]') ?? null;
+
+    return (
+        [origin, dialog]
+            .map((at) => (at ? sends.get(at) : undefined))
+            .filter((send): send is Send => !!send)
+            .sort((a, b) => b.order - a.order)[0] ?? null
+    );
 }
+
+/** Whether moving the focus would take it from where a person has put it since they sent. */
+function movedElsewhere(origin: Element, send: Send | null): boolean {
+    const at = document.activeElement;
+    if (!at || at === document.body) {
+        return false;
+    }
+    if (!send) {
+        return at.matches(TYPING) && !origin.contains(at);
+    }
+
+    // A dialog takes the focus itself when what had it is disabled for the while.
+    return (
+        at !== send.held &&
+        at !== send.pressed &&
+        !at.matches('[role="dialog"]')
+    );
+}
+
+/** Where the last presented answer came from, for the way back from the shared place. */
+let answered: { origin: Element | null; send: Send | null } = {
+    origin: null,
+    send: null,
+};
 
 type Before = { announced: Set<string> };
 
@@ -175,6 +220,8 @@ function present(
     errors: RefusalErrors,
     origin: Element | null,
     before: Before,
+    send: Send | null,
+    background = false,
 ): void {
     const messages = messagesOf(errors);
     if (messages.size === 0) {
@@ -204,7 +251,10 @@ function present(
         (from ? candidates[0] : undefined) ??
         null;
     const moved =
-        !!origin && !!field && !typingElsewhere(from ?? root) && focus(field);
+        !!origin &&
+        !!field &&
+        !movedElsewhere(from ?? root, send) &&
+        focus(field);
     if (moved) {
         reveal(field!, 'center');
     }
@@ -233,9 +283,15 @@ function present(
             spoken.add(words.includes(normalised(message)) ? message : words);
         }
     }
-    refusals.scope = dialog?.id ?? null;
-    refusals.shown = shown;
+    const scope = dialog?.id ?? null;
+    // Nobody sent a background request: what is on show stays.
+    const kept = background && refusals.scope === scope ? refusals.shown : [];
+    refusals.scope = scope;
+    refusals.shown = [...new Set([...kept, ...shown])];
     refusals.spoken = [...spoken];
+    if (!background) {
+        answered = { origin, send };
+    }
 
     const first = [...found.values()].find((at) => at.length > 0)?.[0];
     if (moved) {
@@ -245,8 +301,51 @@ function present(
         if (own) {
             reveal(own, 'nearest');
         }
-    } else if (first) {
+    } else if (first && !(background && isTyping())) {
         reveal(first, 'nearest');
+    }
+}
+
+function isTyping(): boolean {
+    return !!document.activeElement?.matches(TYPING);
+}
+
+/**
+ * The way back from the shared place, whose dismiss button goes with its messages: the refused field of what was sent,
+ * else what sent it, else the dialog (which hears Escape), else the heading of the page.
+ */
+export function dismissRefusals(place: Element): void {
+    const dialog = place.closest<HTMLElement>('[role="dialog"]');
+    const root = dialog ?? document.body;
+    const { origin, send } = answered;
+    const from = origin && root.contains(origin) ? origin : null;
+    const candidates = [
+        from?.querySelector('[aria-invalid="true"]'),
+        send?.pressed,
+        send?.held,
+        from?.querySelector(
+            'input:not([type=hidden]), select, textarea, button',
+        ),
+        dialog,
+        root.querySelector('main h1'),
+        root.querySelector('main'),
+    ];
+    clearRefusals();
+    for (const candidate of candidates) {
+        if (
+            !(candidate instanceof HTMLElement) ||
+            candidate === document.body ||
+            !root.contains(candidate) ||
+            !visible(candidate)
+        ) {
+            continue;
+        }
+        if (candidate !== dialog && candidate.matches('main, h1')) {
+            candidate.tabIndex = -1;
+        }
+        if (focus(candidate)) {
+            return;
+        }
     }
 }
 
@@ -265,9 +364,19 @@ export async function showRefusal(
     origin: Element | null,
 ): Promise<void> {
     const before = snapshot();
+    const send = sendOf(origin);
     clearRefusals();
     await rendered();
-    present(errors, origin, before);
+    // The person went on to another page, where this answer has no meaning. A dialog closed on the same page is
+    // answered in the shared place.
+    if (
+        send &&
+        !origin?.isConnected &&
+        send.path !== window.location.pathname
+    ) {
+        return;
+    }
+    present(errors, origin, before, send);
 }
 
 type Visit = { id?: string; async?: boolean };
@@ -282,40 +391,78 @@ export function watchRefusals(router: Pick<typeof inertia, 'on'>): () => void {
 
     // The form or dialog the person last sent from; null for a button on the page itself.
     let origin: Element | null = null;
+    let lastSend: Send | null = null;
     let before: Before = { announced: new Set() };
-    const background = new Set<string>();
+    const background = new Map<string, { before: Before; path: string }>();
     let first = true;
     let shownOn = '';
 
     const remember = (event: Event): void => {
         const target = event.target as Element | null;
-        if (!target?.closest || target.closest('[data-confirming]')) {
+        if (!target?.closest) {
             return;
         }
-        origin = target.closest('form') ?? target.closest('[role="dialog"]');
+        const pressed =
+            event.type === 'submit'
+                ? ((event as SubmitEvent).submitter ?? null)
+                : target.closest(PRESSABLE);
+        const confirming = !!target.closest('[data-confirming]');
+        if (event.type === 'submit' || pressed) {
+            const send: Send = {
+                order: ++sendCount,
+                path: window.location.pathname,
+                held: document.activeElement,
+                pressed,
+            };
+            for (const at of [
+                target.closest('form'),
+                target.closest('[role="dialog"]'),
+            ]) {
+                if (at) {
+                    sends.set(at, send);
+                }
+            }
+            if (!confirming) {
+                lastSend = send;
+            }
+        }
+        if (!confirming) {
+            origin =
+                target.closest('form') ?? target.closest('[role="dialog"]');
+        }
     };
     document.addEventListener('submit', remember, true);
     document.addEventListener('click', remember, true);
 
     // Taken when the visit starts: a person may click elsewhere while it runs.
     let sentFrom: Element | null = null;
+    let sentWith: Send | null = null;
 
-    const presentSoon = (errors: RefusalErrors, from: Element | null) => {
-        const seen = before;
+    const presentSoon = (
+        errors: RefusalErrors,
+        from: Element | null,
+        send: Send | null,
+        seen: Before,
+        quiet = false,
+    ) => {
         shownOn = window.location.pathname;
-        void rendered().then(() => present(errors, from, seen));
+        void rendered().then(() => present(errors, from, seen, send, quiet));
     };
 
     const stops = [
         listen('start', (event) => {
             const visit = (event.detail as { visit: Visit }).visit;
             if (visit.async) {
-                background.add(visit.id ?? '');
+                background.set(visit.id ?? '', {
+                    before: snapshot(),
+                    path: window.location.pathname,
+                });
 
                 return;
             }
             before = snapshot();
             sentFrom = origin;
+            sentWith = lastSend;
             clearRefusals();
         }),
         listen('error', (event) => {
@@ -323,8 +470,11 @@ export function watchRefusals(router: Pick<typeof inertia, 'on'>): () => void {
                 errors: RefusalErrors;
                 visitId?: string;
             };
-            if (!background.has(visitId ?? '')) {
-                presentSoon(errors, sentFrom);
+            const quiet = background.get(visitId ?? '');
+            if (!quiet) {
+                presentSoon(errors, sentFrom, sentWith, before);
+            } else if (quiet.path === window.location.pathname) {
+                presentSoon(errors, null, null, quiet.before, true);
             }
         }),
         // The page the browser loaded, e.g. back from a sign-in provider, and leaving a page.
@@ -334,7 +484,7 @@ export function watchRefusals(router: Pick<typeof inertia, 'on'>): () => void {
             ).page;
             if (first) {
                 first = false;
-                presentSoon(page.props.errors ?? {}, null);
+                presentSoon(page.props.errors ?? {}, null, null, before);
             } else if (window.location.pathname !== shownOn) {
                 clearRefusals();
             }

@@ -164,6 +164,7 @@ describe('the place for refusals', () => {
 
     it('is told of every visit (app.ts)', () => {
         expect(appSource).toContain('watchRefusals(router)');
+        expect(appSource).toContain('watchDoubleSends(router)');
     });
 
     it('is in the one dialog of the interface', () => {
@@ -175,16 +176,60 @@ describe('the place for refusals', () => {
         expect(components[modal[0]!]).toContain('<Refusals scope={id} />');
     });
 
-    it('is given the errors of every JSON answer', () => {
+    // A JSON answer passes no router. Every place that sends one is listed here with the number of its calls, so that
+    // taking one away is red; the two code dialogs are also tested by what they do.
+    it('is called at every place that shows the refusal of a JSON answer', () => {
+        const calls = Object.fromEntries(
+            Object.entries(components)
+                .map(
+                    ([path, source]) =>
+                        [
+                            path.replace('/resources/js/', ''),
+                            source.split('showRefusal(').length - 1,
+                        ] as const,
+                )
+                .filter(([, count]) => count > 0),
+        );
+
+        expect(calls).toEqual({
+            'components/account/ConfirmDialog.svelte': 1,
+            'components/account/TotpSetup.svelte': 1,
+            'components/invitations/FirstFactorStep.svelte': 1,
+            'components/invitations/Invitations.svelte': 1,
+            'components/tokens/TokenForm.svelte': 1,
+            'pages/admin/Satellites.svelte': 2,
+        });
+    });
+
+    it('is not forgotten by a new component that reads such a refusal', () => {
+        // These say it in a line of their own with role="alert" or a toast.
+        const ownLine = [
+            '/resources/js/components/invitations/RecoveryInvitation.svelte',
+            '/resources/js/components/media-shares/PlexProposals.svelte',
+            '/resources/js/components/users/SecondFactors.svelte',
+            '/resources/js/pages/account/Security.svelte',
+        ];
         const silent = Object.entries(components)
             .filter(
-                ([, source]) =>
-                    source.includes('result.errors') &&
-                    !source.includes('showRefusal('),
+                ([path, source]) =>
+                    /result\.(errors|message|reason)\b/.test(source) &&
+                    !source.includes('showRefusal(') &&
+                    !ownLine.includes(path),
             )
             .map(([path]) => path);
 
         expect(silent).toEqual([]);
+    });
+
+    // A background request moves no focus and is nobody's to send: a new one is a decision, not a habit.
+    it('knows every visit that runs in the background', () => {
+        const background = Object.entries(components)
+            .filter(([, source]) => /\basync:\s*true\b/.test(source))
+            .map(([path]) => path);
+
+        expect(background).toEqual([
+            '/resources/js/pages/admin/settings/Mail.svelte',
+        ]);
     });
 
     // The shared place knows a message by its words: a page that words a code itself must mark where it does.

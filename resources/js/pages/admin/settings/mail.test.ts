@@ -120,6 +120,22 @@ afterEach(() => {
 });
 
 describe('Mail settings page', () => {
+    it('keeps the token section open while its secret is typed, or the refusal would sit in a closed section', async () => {
+        await render(discovered(true));
+        const section = [...document.querySelectorAll('details')].at(-1)!;
+        section.open = true;
+        section.dispatchEvent(new Event('toggle'));
+        const secret = section.querySelector<HTMLInputElement>(
+            'input[type="password"]',
+        )!;
+
+        secret.value = 'a-token';
+        secret.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+
+        expect(section.open).toBe(true);
+    });
+
     it('shows the long choices of the policy as rows on a phone, and no other choice', async () => {
         await render(props(null, null));
 

@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
     import { Passkeys, ServerError } from '@laravel/passkeys';
+    import { appHeaders, inlineFetch } from '@/lib/app-api';
     import Field from '@/components/ui/Field.svelte';
     import { t } from '@/lib/i18n';
     import { showRefusal } from '@/lib/refusals';
@@ -60,6 +61,29 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     (!secondFactor || acknowledged))),
     );
 
+    /**
+     * The passkey client keeps the message of a refusal only, not which input it is about: the server is asked once
+     * more and answers by key. '' where the name is not what it refuses.
+     */
+    async function refusedUsername(options: string): Promise<string> {
+        try {
+            const response = await inlineFetch(options, {
+                credentials: 'same-origin',
+                headers: appHeaders(),
+            });
+            if (response.status !== 422) {
+                return '';
+            }
+            const body = (await response.json()) as {
+                errors?: { username?: string[] };
+            };
+
+            return body.errors?.username?.[0] ?? '';
+        } catch {
+            return '';
+        }
+    }
+
     async function submit(event: SubmitEvent): Promise<void> {
         event.preventDefault();
         const form = event.currentTarget as HTMLFormElement;
@@ -84,26 +108,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
 
         busy = true;
+        const query = needsUsername
+            ? `?username=${encodeURIComponent(username.trim())}`
+            : '';
+        const options = `/invite/${invitation}/passkey/options${query}`;
         try {
-            const query = needsUsername
-                ? `?username=${encodeURIComponent(username.trim())}`
-                : '';
             const response = (await Passkeys.register({
                 name: t('redeem.passkey_name'),
                 routes: {
-                    options: `/invite/${invitation}/passkey/options${query}`,
+                    options,
                     submit: `/invite/${invitation}/passkey`,
                 },
             })) as unknown as { redirect?: string };
             router.visit(response.redirect ?? '/');
         } catch (error) {
-            if (
+            const taken =
                 needsUsername &&
                 error instanceof ServerError &&
-                error.status === 422 &&
-                error.message === t('invitations.redeem.username_taken')
-            ) {
-                usernameProblem = error.message;
+                error.status === 422
+                    ? await refusedUsername(options)
+                    : '';
+            if (taken !== '') {
+                usernameProblem = taken;
                 void showRefusal({ username: usernameProblem }, form);
             } else {
                 problem = explainPasskeyError(error, rpId).message;

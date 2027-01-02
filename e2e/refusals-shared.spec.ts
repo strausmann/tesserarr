@@ -75,6 +75,37 @@ for (const viewport of [
         await expect(page.locator('.tr-refusals[data-open]')).toHaveCount(0);
     });
 
+    test(`Enter and then a click send once, and the refusal stays ${at}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize(viewport);
+        await page.goto('/_testing/login/operator');
+        await page.goto('/roles');
+        let posts = 0;
+        await page.route('**/roles', async (route) => {
+            if (route.request().method() === 'POST') {
+                posts++;
+                // Slow enough for the click to arrive while the first visit runs.
+                await new Promise((resolve) => setTimeout(resolve, 900));
+            }
+            await route.continue();
+        });
+        await page.getByRole('button', { name: 'Rolle anlegen' }).click();
+        const dialog = page.getByRole('dialog');
+        const name = dialog.locator('input');
+        await name.fill('operator');
+        await name.press('Enter');
+        await page.waitForTimeout(300);
+        await dialog.getByRole('button', { name: 'Rolle anlegen' }).click();
+
+        await expect(name).toHaveAttribute('aria-invalid', 'true');
+        // Both visits would have ended by now.
+        await page.waitForTimeout(1500);
+        await expect(dialog).toBeVisible();
+        await expect(name).toHaveAttribute('aria-invalid', 'true');
+        expect(posts).toBe(1);
+    });
+
     // The two cases below tell the browser the confirmation is there; the server has none and refuses. Neither page
     // shows that message itself.
     const required =

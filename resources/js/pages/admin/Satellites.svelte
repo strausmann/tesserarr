@@ -149,6 +149,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         if (busy) {
             return;
         }
+        // Held before anything is awaited: the binding is emptied when the page goes (lib/refusals.ts).
+        const sentFrom = registerForm ?? null;
         // A token is a credential: it needs a fresh second factor, like any API token.
         if (
             !(await ensureConfirmed(
@@ -178,7 +180,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         if (result.reason === 'validation') {
             fieldError = result.errors.name ?? t('satellites.register_failed');
-            void showRefusal({ name: fieldError }, registerForm ?? null);
+            void showRefusal({ name: fieldError }, sentFrom);
         } else if (result.reason !== 'throttled') {
             // The rate limit has its toast (lib/throttled.ts): no fault of its own to report.
             registerError = t(
@@ -186,7 +188,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     ? 'tokens.signed_out'
                     : 'satellites.register_failed',
             );
-            void showRefusal({ form: registerError }, registerForm ?? null);
+            void showRefusal({ form: registerError }, sentFrom);
         }
     }
 

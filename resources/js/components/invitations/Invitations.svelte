@@ -127,6 +127,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let createForm = $state<HTMLFormElement>();
 
     async function create(): Promise<void> {
+        // Held before anything is awaited: the binding is emptied when the page goes (lib/refusals.ts).
+        const sentFrom = createForm ?? null;
         sending = true;
         const result = await issueInvitation(
             issueRequest(validity, note, undefined, { email, key }),
@@ -154,7 +156,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             result.reason === 'validation'
                 ? result.errors
                 : { form: t(`invitations.error.${result.reason}`) };
-        void showRefusal(createErrors, createForm ?? null);
+        void showRefusal(createErrors, sentFrom);
     }
 
     async function copyLink(): Promise<void> {

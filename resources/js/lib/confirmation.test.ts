@@ -83,7 +83,7 @@ describe('confirmWithCode and confirmWithPassword', () => {
             ),
         ).toEqual({
             ok: false,
-            field: 'password',
+            field: '',
             message: 'Not for you.',
         });
     });
@@ -123,7 +123,7 @@ describe('confirmWithUpstream (task 13)', () => {
                 'add_passkey',
                 answer(403, { message: 'not available' }),
             ),
-        ).toEqual({ ok: false, field: 'upstream', message: 'not available' });
+        ).toEqual({ ok: false, field: '', message: 'not available' });
     });
 });
 

@@ -54,6 +54,7 @@ const KINDS: readonly ProofKind[] = [
     'upstream_bootstrap',
 ];
 
+/** `field` names the input the server judged and refused; it is '' for anything else, which is no fault of an input. */
 export type ConfirmResult =
     | { ok: true }
     | { ok: false; field: string; message: string };
@@ -113,7 +114,7 @@ async function refusal(
     fields: string[],
 ): Promise<ConfirmResult> {
     let message = '';
-    let field = fields[0];
+    let field = '';
     // The rate limit is no wrong code: its own text, with the wait (lib/throttled.ts), shown in the dialog.
     if (isThrottled(response.status)) {
         return {

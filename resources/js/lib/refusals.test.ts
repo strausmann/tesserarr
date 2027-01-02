@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { showRefusal, watchRefusals } from './refusals';
+import { dismissRefusals, showRefusal, watchRefusals } from './refusals';
 import { clearRefusals, refusals } from './refusals.svelte';
 
 type Handler = (event: CustomEvent) => void;
@@ -130,14 +130,159 @@ describe('a refused form', () => {
         expect(refusals.spoken).toEqual(['Name taken']);
     });
 
-    it('is not touched by a background request', async () => {
+    it('is not moved to by a background request, which still says what was refused', async () => {
         document.body.innerHTML = form('a', 'one', 'Name taken');
         send('a');
 
         await refused({ name: 'Name taken' }, () => {}, true);
 
         expect(document.activeElement).toBe(document.body);
-        expect(refusals.spoken).toEqual([]);
+        expect(refusals.spoken).toEqual(['Name taken']);
+    });
+});
+
+describe('a background request', () => {
+    it('shows a refusal whose place the answer took off the page', async () => {
+        document.body.innerHTML = '<p id="pending">Waiting</p>';
+
+        await refused(
+            { device: 'The code expired' },
+            () => (document.body.innerHTML = '<input id="typing">'),
+            true,
+        );
+
+        expect(refusals.shown).toEqual(['The code expired']);
+    });
+
+    it('keeps what was already shown', async () => {
+        document.body.innerHTML = '<p>page</p>';
+        await refused({ form: 'Save refused' });
+
+        await refused({ device: 'The code expired' }, () => {}, true);
+
+        expect(refusals.shown).toEqual(['Save refused', 'The code expired']);
+    });
+
+    it('says nothing on a page the person went on to', async () => {
+        window.history.pushState({}, '', '/mail');
+
+        await refused(
+            { device: 'The code expired' },
+            () => window.history.pushState({}, '', '/dashboard'),
+            true,
+        );
+
+        expect(refusals.shown).toEqual([]);
+        window.history.pushState({}, '', '/');
+    });
+});
+
+describe('a person who moved the focus after sending', () => {
+    const page = () =>
+        form('a', 'one', 'Name taken') + '<button id="cancel">Cancel</button>';
+
+    it('keeps it on the button they went to', async () => {
+        document.body.innerHTML = page();
+        byId('a-go').focus();
+        byId('a-go').click();
+
+        await refused({ name: 'Name taken' }, () => byId('cancel').focus());
+
+        expect(document.activeElement?.id).toBe('cancel');
+        expect(refusals.spoken).toEqual(['Name taken']);
+    });
+
+    it('is taken to the field when it still rests on what sent the form', async () => {
+        document.body.innerHTML = page();
+        byId('a-go').focus();
+        byId('a-go').click();
+
+        await refused({ name: 'Name taken' });
+
+        expect(document.activeElement?.id).toBe('one');
+    });
+
+    it('is left alone for a JSON answer as well', async () => {
+        document.body.innerHTML = page();
+        byId('a-go').focus();
+        byId('a-go').click();
+        byId('cancel').focus();
+
+        const answered = showRefusal({ name: 'Name taken' }, byId('a'));
+        await settle();
+        await answered;
+
+        expect(document.activeElement?.id).toBe('cancel');
+    });
+});
+
+describe('a JSON answer for a form that is gone', () => {
+    async function answerAfter(leave: () => void): Promise<void> {
+        window.history.pushState({}, '', '/tokens');
+        document.body.innerHTML = form('a', 'one');
+        const sent = byId('a');
+        send('a');
+        sent.remove();
+        leave();
+
+        const answered = showRefusal({ form: 'Could not issue' }, sent);
+        await settle();
+        await answered;
+        window.history.pushState({}, '', '/');
+    }
+
+    it('is dropped on the page the person went on to', async () => {
+        await answerAfter(() => window.history.pushState({}, '', '/dashboard'));
+
+        expect(refusals.shown).toEqual([]);
+    });
+
+    it('is shown on the same page, where its dialog was closed', async () => {
+        await answerAfter(() => {});
+
+        expect(refusals.shown).toEqual(['Could not issue']);
+    });
+});
+
+describe('dismissing the shared place', () => {
+    const place = () => byId('dismiss');
+    const withPlace = (inner: string) =>
+        `${inner}<div data-refusals="page"><button id="dismiss">x</button></div>`;
+
+    it('goes back to what sent the form', async () => {
+        document.body.innerHTML = withPlace(form('a', 'one'));
+        byId('a-go').focus();
+        byId('a-go').click();
+        await refused({ other: 'Not here' });
+
+        dismissRefusals(place());
+
+        expect(document.activeElement?.id).toBe('a-go');
+        expect(refusals.shown).toEqual([]);
+    });
+
+    it('stays inside the dialog, which keeps hearing Escape', async () => {
+        document.body.innerHTML = `
+            <div id="d" role="dialog" aria-modal="true" tabindex="-1">
+                <div data-refusals="d"><button id="dismiss">x</button></div>
+                <p>Remove it?</p>
+            </div>`;
+        await refused({ other: 'Not here' });
+
+        dismissRefusals(place());
+
+        expect(document.activeElement?.id).toBe('d');
+    });
+
+    it('goes to the heading of the page where nothing was sent', async () => {
+        document.body.innerHTML = withPlace(
+            '<main><h1 id="h">Mail</h1></main>',
+        );
+        await refused({ device: 'Expired' }, () => {}, true);
+
+        dismissRefusals(place());
+
+        expect(document.activeElement?.id).toBe('h');
     });
 });
 

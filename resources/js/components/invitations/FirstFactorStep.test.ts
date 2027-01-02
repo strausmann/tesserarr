@@ -74,18 +74,65 @@ afterEach(() => {
         void unmount(app);
     }
     app = undefined;
+    vi.unstubAllGlobals();
 });
 
 describe('first factor step, passkey path', () => {
-    it('shows a taken username on the field, not in the general alert (#208)', async () => {
-        passkeys.register.mockRejectedValue(new ServerError(taken, 422));
+    /** What the options address answers when it is asked again. */
+    const again = (answer: () => Response) =>
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => answer()),
+        );
+    const refusal = (errors: Record<string, string[]>) => () =>
+        new Response(JSON.stringify({ errors }), { status: 422 });
+    const field = () =>
+        document.querySelector<HTMLInputElement>(
+            'input[autocomplete="username"]',
+        )!;
+    const alertText = () =>
+        document.querySelector('p.tr-error[role="alert"]')?.textContent;
+
+    it.each([
+        ['just taken (#208)', taken],
+        ['refused by a rule of the field', 'The value of "Username" is taken.'],
+    ])(
+        'shows a username %s at its field, which gets the focus',
+        async (_, words) => {
+            passkeys.register.mockRejectedValue(new ServerError(words, 422));
+            again(refusal({ username: [words] }));
+            await render();
+            await submitWithName();
+            await vi.waitFor(() =>
+                expect(document.activeElement).toBe(field()),
+            );
+
+            expect(
+                document.querySelector('p.tr-field-error')?.textContent,
+            ).toBe(words);
+            expect(alertText()).toBeUndefined();
+        },
+    );
+
+    it.each([
+        ['another input is refused', refusal({ token: ['Switched off.'] })],
+        ['the server does not refuse again', () => new Response('{}')],
+        [
+            'it does not answer',
+            () => {
+                throw new TypeError('offline');
+            },
+        ],
+    ])('keeps the refusal in the general alert where %s', async (_, answer) => {
+        passkeys.register.mockRejectedValue(
+            new ServerError('Switched off.', 422),
+        );
+        again(answer);
         await render();
         await submitWithName();
 
-        expect(document.querySelector('p.tr-field-error')?.textContent).toBe(
-            taken,
-        );
-        expect(document.querySelector('p.tr-error[role="alert"]')).toBeNull();
+        await vi.waitFor(() => expect(alertText()).toContain('Switched off.'));
+        expect(document.querySelector('p.tr-field-error')).toBeNull();
     });
 
     it('keeps any other server error in the general alert', async () => {
