@@ -8,6 +8,7 @@ declare(strict_types=1);
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditEntry;
+use App\Invitations\InvitationKind;
 use App\Invitations\InvitationService;
 use App\Mail\InvitationMail;
 use App\Mail\InvitationMailer;
@@ -18,6 +19,8 @@ use App\Models\User;
 use Illuminate\Mail\SendQueuedMailable;
 use Illuminate\Queue\Connectors\ConnectorInterface;
 use Illuminate\Queue\SyncQueue;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 
 use function Tests\Support\readySmtpAccount;
 
@@ -88,6 +91,43 @@ it('answers that the mail was not queued, logs and audits it without the address
         ->and(AuditEntry::query()->where('action', AuditAction::InvitationMailed->value)->exists())->toBeFalse()
         ->and(probeLog())->toContain('could not be queued')->toContain('RuntimeException')
         ->not->toContain('sam@')->not->toContain($issued->plainToken);
+});
+
+function failQueries(string $part): void
+{
+    DB::beforeExecuting(function (string $query) use ($part) {
+        if (str_contains($query, $part)) {
+            throw new RuntimeException('the database is away: sam@example.invalid');
+        }
+    });
+}
+
+it('keeps the link when the database fails before the mail is queued', function (string $part, bool $recovery) {
+    $sam = User::factory()->withConfirmedEmail('sam@example.invalid')->create(['username' => 'sam']);
+    $issued = $recovery
+        ? app(InvitationService::class)->issue(Actor::console(), InvitationKind::Recovery, $sam)
+        : app(InvitationService::class)->issue(Actor::console());
+    failQueries($part);
+
+    $delivery = app(InvitationMailer::class)->send($issued, $recovery ? null : 'sam@example.invalid', null, Actor::console());
+
+    expect($delivery)->toBe(MailDelivery::QueueFailed)
+        ->and(probeLog())->toContain('could not be queued')->not->toContain('sam@');
+})->with([
+    'the account of a recovery' => ['from "users"', true],
+    'the check for a way to send mail' => ['"mail_accounts"', false],
+]);
+
+it('says that the mail went out when only the audit entry of it fails', function () {
+    Queue::fake();
+    $issued = app(InvitationService::class)->issue(Actor::console());
+    failQueries('insert into "audit_entries"');
+
+    $delivery = app(InvitationMailer::class)->send($issued, 'sam@example.invalid', null, Actor::console());
+
+    expect($delivery)->toBe(MailDelivery::Plain)
+        ->and(probeLog())->toContain('could not be written to the audit log')->not->toContain('sam@');
+    Queue::assertPushed(SendQueuedMailable::class);
 });
 
 it('keeps the link in the answer of the interface', function () {
