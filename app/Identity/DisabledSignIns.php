@@ -96,6 +96,8 @@ final class DisabledSignIns
         ])->save();
         if ($proven) {
             $this->disableOthers($user, $way, $id);
+            // Taken at once: the same entry as for a way accepted later, so that the log holds every recovery taken.
+            $this->audit->record(AuditAction::RecoveryAccepted, Actor::user($user), $user, ['way' => $way]);
         }
     }
 

@@ -751,7 +751,7 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "The new invitation and its link. `mail` says what became of the mail: none (no email given), encrypted, plain, withheld (no key, and the instance withholds mail without one), no_address, key_invalid, no_transport (no mail account is set up) or reauth_required (the mail account needs a new sign-in)",
+                        "description": "The new invitation and its link. `mail` says what became of the mail: none (no email given), encrypted, plain, withheld (no key, and the instance withholds mail without one), no_address, key_invalid, no_transport (no mail account is set up), reauth_required (the mail account needs a new sign-in) or queue_failed (the mail could not be queued; the link in this answer is still valid)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -777,6 +777,7 @@
                                         "mail": {
                                             "type": "string",
                                             "enum": [
+                                                "queue_failed",
                                                 "encrypted",
                                                 "plain",
                                                 "withheld",

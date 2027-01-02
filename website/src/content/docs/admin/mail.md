@@ -178,6 +178,10 @@ subject stays readable, the text and the link exist only encrypted.
 - For an invitation to somebody new, paste their public key next to the address in the invitation dialog. The address and
   the key are used for this one mail and are not stored with the invitation.
 
+**When a mail cannot be queued** (the queue lives in the database, which may fail at that moment), the invitation
+stands: the dialog, the command line and the API (`mail`: `queue_failed`) still give you the link to pass on, and the
+audit log records `invitation.mail_failed` with `queue_failed` where it can.
+
 **Recipients without a PGP key:** choose whether mail to them goes out **unencrypted** (the default) or **not at all**.
 With **Do not send**, the invitation is still made, the dialog and the command line show the link to pass on, and the
 audit log records `mail.withheld_no_key`. **Do not send** holds for every mail, without exception: an account without a

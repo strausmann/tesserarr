@@ -197,6 +197,10 @@ Empfänger einen Schlüssel hat: Der Betreff bleibt lesbar, Text und Link gibt e
 - Für eine Einladung an jemand Neuen fügst du dessen öffentlichen Schlüssel neben der Adresse in den Einladungsdialog
   ein. Adresse und Schlüssel werden nur für diese eine Mail verwendet und nicht mit der Einladung gespeichert.
 
+**Wenn sich eine Mail nicht einreihen lässt** (die Warteschlange liegt in der Datenbank, die in dem Moment ausfallen
+kann), bleibt die Einladung bestehen: Dialog, Kommandozeile und API (`mail`: `queue_failed`) geben dir den Link zum
+Weitergeben, und das Protokoll vermerkt `invitation.mail_failed` mit `queue_failed`, soweit es geht.
+
 **Empfänger ohne PGP-Schlüssel:** Du legst fest, ob Mail an sie **unverschlüsselt** hinausgeht (Standard) oder
 **gar nicht**. Mit **Nicht senden** wird die Einladung trotzdem erstellt, Dialog und Kommandozeile zeigen den Link zum
 Weitergeben, und das Protokoll vermerkt `mail.withheld_no_key`. **Nicht senden** gilt für jede Mail, ohne Ausnahme: Ein

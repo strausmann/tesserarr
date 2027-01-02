@@ -405,7 +405,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         rejectedAt={
             account.recovery_reset_advised ? account.recovery_rejected_at : null
         }
-        onreset={() => router.reload({ only: ['mfa', 'entries', 'links'] })}
+        onreset={() =>
+            router.reload({ only: ['account', 'mfa', 'entries', 'links'] })
+        }
     />
 
     <section aria-labelledby="h-contact" class="tr-panel">

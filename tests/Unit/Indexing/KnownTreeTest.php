@@ -36,15 +36,38 @@ it('does not trust a parent that is older than one of its folders', function () 
         ->and($tree('a'))->not->toBeNull();
 });
 
-it('trusts a parent of the same scan or a later one', function () {
+it('trusts a parent of the same scan as its folders', function () {
     $tree = new KnownTree;
     $tree->add(new FolderIndexEntry('a', 3, 0, 20, 5), 100);
     $tree->add(new FolderIndexEntry('', 4, 1, 120, 5), 100);
-    $later = new KnownTree;
-    $later->add(new FolderIndexEntry('a', 3, 0, 20, 5), 100);
-    $later->add(new FolderIndexEntry('', 4, 1, 120, 5), 300);
 
-    expect($tree(''))->not->toBeNull()->and($later(''))->not->toBeNull();
+    expect($tree(''))->not->toBeNull();
+});
+
+// A scan that wrote the parent and stopped before it removed what was gone: the row of the folder that is no longer
+// counted in the parent's size is older than the parent. The subtraction stays non-negative and is wrong.
+it('does not trust a parent that is newer than one of its folders', function () {
+    $tree = new KnownTree;
+    $tree->add(new FolderIndexEntry('a', 3, 0, 20, 5), 100);
+    $tree->add(new FolderIndexEntry('', 4, 1, 120, 5), 300);
+
+    expect($tree(''))->toBeNull()->and($tree('a'))->not->toBeNull();
+});
+
+it('keeps the folders beside a replaced subtree trusted, two levels up', function () {
+    $tree = new KnownTree;
+    $tree->add(new FolderIndexEntry('a/x', 1, 0, 10, 5), 100);
+    $tree->add(new FolderIndexEntry('a/y', 1, 0, 30, 5), 100);
+    $tree->add(new FolderIndexEntry('a', 2, 2, 45, 5), 100);
+    $tree->add(new FolderIndexEntry('b', 1, 0, 50, 5), 100);
+    $tree->add(new FolderIndexEntry('', 2, 2, 100, 5), 100);
+
+    $tree->replaceSubtree('a/x', [new FolderIndexEntry('a/x', 2, 0, 25, 6)], 400);
+
+    expect($tree('a')?->ownFileBytes)->toBe(5)
+        ->and($tree('')?->ownFileBytes)->toBe(5)
+        ->and($tree('a/x')?->scannedAt)->toBe(400)
+        ->and($tree('a/y'))->not->toBeNull();
 });
 
 it('keeps the folders above a replaced subtree trusted', function () {

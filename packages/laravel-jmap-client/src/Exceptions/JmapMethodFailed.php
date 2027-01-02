@@ -14,9 +14,13 @@ namespace Strausmann\JmapClient\Exceptions;
  */
 class JmapMethodFailed extends JmapException
 {
-    public function __construct(public readonly string $type, string $method)
+    /** The error type; "unknown" where the server sent anything but a word of the specification. */
+    public readonly string $type;
+
+    public function __construct(string $type, string $method)
     {
-        parent::__construct(self::classify($type), sprintf('The JMAP method %s failed with the error type %s.', $method, $type));
+        $this->type = self::classify($type);
+        parent::__construct($this->type, sprintf('The JMAP method %s failed with the error type %s.', $method, $this->type));
     }
 
     private static function classify(string $type): string
