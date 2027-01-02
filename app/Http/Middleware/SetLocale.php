@@ -38,6 +38,9 @@ final class SetLocale
     /** The language a guest chose on the sign-in page (DE / EN, task 11). */
     public const COOKIE = 'tesserarr_locale';
 
+    /** Request attribute: the language of this request is chosen. */
+    private const CHOSEN = 'locale.chosen';
+
     public function handle(Request $request, Closure $next): Response
     {
         $chosen = $request->query('lang');
@@ -47,8 +50,25 @@ final class SetLocale
         }
 
         App::setLocale(self::resolve($request));
+        $request->attributes->set(self::CHOSEN, true);
 
         return $next($request);
+    }
+
+    /**
+     * For an answer made before this middleware ran (a 419, a route that does not exist, the maintenance page): the
+     * language of the guest's cookie, where it is decrypted already, or of the browser. No account and no setting is
+     * read, so it also works when the database is what failed.
+     */
+    public static function chooseForRefusal(Request $request): void
+    {
+        if ($request->attributes->has(self::CHOSEN)) {
+            return;
+        }
+        $language = self::ofRequest($request);
+        if ($language !== null) {
+            App::setLocale($language);
+        }
     }
 
     public static function resolve(Request $request): string
@@ -64,6 +84,19 @@ final class SetLocale
     /** The language without an account: asking for the user would sign one in from "remember me". */
     public static function ofBrowser(Request $request): string
     {
+        $asked = self::ofRequest($request);
+        if ($asked !== null) {
+            return $asked;
+        }
+
+        $default = app(SettingsRegistry::class)->value(SettingKey::DefaultLocale);
+
+        return in_array($default, self::SUPPORTED, true) ? (string) $default : self::SUPPORTED[0];
+    }
+
+    /** What the request itself says: the guest's cookie, else Accept-Language. */
+    private static function ofRequest(Request $request): ?string
+    {
         // What a guest chose with the language links of the sign-in page.
         $cookie = $request->cookies->get(self::COOKIE);
         if (is_string($cookie) && in_array($cookie, self::SUPPORTED, true)) {
@@ -71,8 +104,7 @@ final class SetLocale
         }
 
         // The language a browser asks for, when it names one of ours
-        // (Symfony matches de_CH to de); otherwise the instance's default
-        // language (the general setting locale.default).
+        // (Symfony matches de_CH to de).
         foreach ($request->getLanguages() as $asked) {
             $language = strtolower(substr($asked, 0, 2));
             if (in_array($language, self::SUPPORTED, true)) {
@@ -80,8 +112,6 @@ final class SetLocale
             }
         }
 
-        $default = app(SettingsRegistry::class)->value(SettingKey::DefaultLocale);
-
-        return in_array($default, self::SUPPORTED, true) ? (string) $default : self::SUPPORTED[0];
+        return null;
     }
 }

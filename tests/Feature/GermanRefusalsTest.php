@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Settings\SettingKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\Response;
 
 /*
 | A refusal is worded in the language of the account, also where it is made early: in the middleware that asks for a
@@ -75,6 +77,43 @@ it('words the limit on guesses in the language of the account', function () {
 
     $guess()->assertSessionHasErrors(['current_password' => __('Too Many Attempts.', [], 'de')]);
     expect(__('Too Many Attempts.', [], 'de'))->not->toBe('Too Many Attempts.');
+});
+
+it('words every status page a person can meet as a German sentence', function (int $code) {
+    Route::get('_probe/status', fn () => abort($code))->middleware('web');
+
+    $page = (string) $this->actingAs(german())
+        ->withHeaders(askingForEnglish())
+        ->get('_probe/status')
+        ->assertStatus($code)
+        ->getContent();
+
+    $key = Lang::has("error_page.$code.message", 'de', false) ? $code : ($code >= 500 ? '5xx' : '4xx');
+    expect($page)->toContain('<html lang="de"')
+        ->toContain(e(__("error_page.$key.message", [], 'de')))
+        ->toContain(e(__("error_page.$key.title", [], 'de')))
+        ->not->toContain(Response::$statusTexts[$code] ?? 'Page Expired');
+})->with([400, 401, 402, 403, 404, 405, 409, 413, 414, 419, 422, 500, 502, 503]);
+
+it('keeps the reason a 403 names', function () {
+    Route::get('_probe/status', fn () => abort(403, __('auth.method_disabled')))->middleware('web');
+
+    $this->actingAs(german())->get('_probe/status')->assertForbidden()
+        ->assertSee(__('auth.method_disabled', [], 'de'));
+});
+
+it('words an answer made before the language is chosen in the language of the browser', function () {
+    // No route, so no middleware of the group ran.
+    $this->withHeaders(['Accept-Language' => 'de'])->get('_probe/nowhere')->assertNotFound()
+        ->assertSee(__('error_page.404.message', [], 'de'));
+
+    // Another site's form without a session: refused before the session starts.
+    $this->withHeaders(['Accept-Language' => 'de', 'Sec-Fetch-Site' => 'cross-site'])->post('/login')->assertStatus(419)
+        ->assertSee(__('error_page.419.message', [], 'de'));
+});
+
+it('holds the same sentences in English', function () {
+    $this->get('_probe/nowhere')->assertNotFound()->assertSee(__('error_page.404.message', [], 'en'));
 });
 
 it('has a German name for every field a rule can refuse', function () {

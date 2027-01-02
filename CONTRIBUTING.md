@@ -558,8 +558,9 @@ input:
 
 ### Web UI: refusals
 
-A refusal of the server is seen without scrolling, read by a screen reader and worded in the language of the account.
-One place does that for every page and dialog, so a new form has little to do (`resources/js/lib/refusals.ts`,
+A refusal of the server is seen without scrolling, read by a screen reader and worded in the reader's language: the
+account's once `SetLocale` has run, the guest's cookie or the browser's where the answer is made before that.
+One place shows it for every page and dialog, so a new form has little to do (`resources/js/lib/refusals.ts`,
 `resources/js/components/Refusals.svelte`):
 
 - **An Inertia form or visit: nothing but the marking.** Put the message at its field: `error` of `Field` or `Segmented`,
@@ -574,14 +575,18 @@ One place does that for every page and dialog, so a new form has little to do (`
   `layouts/toasters.test.ts` fails for a component that reads `result.errors` without it.
 - Do not add a `scrollIntoView` or a focus move of your own for a refusal.
 - The message comes translated from the server: `__()` with a key that has a German text
-  (`tests/Feature/GermanRefusalsTest.php`), and no middleware that words a refusal before `SetLocale`.
+  (`tests/Feature/GermanRefusalsTest.php`). `SetLocale` runs right after the session, before the sign-in check, the rate
+  limit and the confirmation check. What refuses earlier (the global checks, the session limits, another site's
+  request without a session) has no account to ask and takes the browser's language.
+- A full status page (`resources/views/errors/`) says in a sentence what to do, from the keys `error_page.<code>.title`
+  and `.message`; a code without its own uses `4xx` or `5xx`.
 
 ### Web UI: language, sections and empty views
 
 - **Two languages.** Every text of the interface is a key in `lang/en.json` and `lang/de.json`, read with `t(key,
   params)` from `resources/js/lib/i18n.ts` (placeholders `:name`). Both files hold the same keys and placeholders; a
-  test fails otherwise. The server picks the language per request (`App\Http\Middleware\SetLocale`: the profile, then
-  `Accept-Language`, then English) and sends it as the Inertia props `locale` and `translations`.
+  test fails otherwise. The server picks the language per request (`App\Http\Middleware\SetLocale`: the profile, then the
+  guest's cookie, then `Accept-Language`, then the setting `locale.default`, which is English until set) and sends it as the Inertia props `locale` and `translations`.
 - **Collapsible sections** use `resources/js/components/ui/Collapsible.svelte` with a key from
   `App\Http\Ui\CollapsibleSection`; the server stores the state per user (`ui.collapsed`) and refuses other keys. A
   new collapsible section adds its case there.

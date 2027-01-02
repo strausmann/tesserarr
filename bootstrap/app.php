@@ -204,6 +204,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // First, and it renders nothing itself: an answer made before SetLocale ran gets its language from the request.
+        $exceptions->render(function (Throwable $e, Request $request): null {
+            SetLocale::chooseForRefusal($request);
+
+            return null;
+        });
+
         // A failed validation goes back with its messages and without the input. The framework would flash every field
         // into the session, also of a visitor without a sign-in; no page reads it back (Inertia forms keep what was
         // typed in the browser). A response of the request's own and JSON answers are the framework's.

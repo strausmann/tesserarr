@@ -302,7 +302,7 @@ it('paints a status page the framework has no view for with the layout of the ap
     expect($response->getContent())->not->toContain('An Error Occurred')
         ->and($response->getContent())->not->toContain('<style')
         ->and($response->getContent())->toContain('error-page.css')
-        ->and($response->getContent())->toContain('Method Not Allowed');
+        ->and($response->getContent())->toContain(e(__('error_page.405.message')));
 });
 
 it('says in words, and in how long, that a page loaded in full was asked for too often', function () {
