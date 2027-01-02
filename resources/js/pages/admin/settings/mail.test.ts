@@ -120,6 +120,22 @@ afterEach(() => {
 });
 
 describe('Mail settings page', () => {
+    it('keeps the token section open while its secret is typed, or the refusal would sit in a closed section', async () => {
+        await render(discovered(true));
+        const section = [...document.querySelectorAll('details')].at(-1)!;
+        section.open = true;
+        section.dispatchEvent(new Event('toggle'));
+        const secret = section.querySelector<HTMLInputElement>(
+            'input[type="password"]',
+        )!;
+
+        secret.value = 'a-token';
+        secret.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+
+        expect(section.open).toBe(true);
+    });
+
     it('shows the long choices of the policy as rows on a phone, and no other choice', async () => {
         await render(props(null, null));
 
@@ -386,5 +402,22 @@ describe('Mail settings page', () => {
         await tick();
 
         expect(hasField()).toBe(false);
+    });
+});
+
+describe('the poll of a device sign-in', () => {
+    it('adds its own refusal to the messages that stand', async () => {
+        await render(props(null, null), { without_key: 'Choose one.' });
+
+        await vi.advanceTimersByTimeAsync(5_000);
+        const [url, , options] = inertia.router.post.mock.calls[0]!;
+        const next = { props: { errors: { device: 'Expired.' } } };
+        options.onBeforeUpdate(next);
+
+        expect(url).toBe('/settings/mail/device/poll');
+        expect(next.props.errors).toEqual({
+            without_key: 'Choose one.',
+            device: 'Expired.',
+        });
     });
 });

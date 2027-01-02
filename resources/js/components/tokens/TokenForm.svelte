@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Field from '@/components/ui/Field.svelte';
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
+    import { showRefusal } from '@/lib/refusals';
     import type {
         Expiry,
         IssueResult,
@@ -102,11 +103,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }[result.reason];
     }
 
+    let form = $state<HTMLFormElement>();
+
     async function submit(event: SubmitEvent): Promise<void> {
         event.preventDefault();
         if (busy) {
             return;
         }
+        // Held before anything is awaited: the binding is emptied when the page goes (lib/refusals.ts).
+        const sentFrom = form ?? null;
         // Issuing a token needs a fresh second factor (task 11).
         if (
             !(await ensureConfirmed(
@@ -134,6 +139,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             expires = DEFAULT_EXPIRY;
         } else {
             explain(result);
+            void showRefusal(
+                problem ? { ...errors, form: problem } : errors,
+                sentFrom,
+            );
         }
     }
 </script>
@@ -141,6 +150,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <form
     class="tr-panel tr-token-form"
     aria-labelledby="h-new-token"
+    bind:this={form}
     onsubmit={submit}
     novalidate
 >
@@ -191,10 +201,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         aria-describedby={errors.permissions ? 'tk-perm-error' : undefined}
     >
         <legend class="tr-field-label">{t('tokens.permissions')}</legend>
-        {#each shown as permission (permission)}
+        <!-- Above the choices: the focus goes to the first one, and both are in sight on a short screen. -->
+        {#if errors.permissions}
+            <p id="tk-perm-error" class="tr-field-error">
+                {errors.permissions}
+            </p>
+        {/if}
+        {#each shown as permission, index (permission)}
             <label class="tr-choice-option tr-token-permission">
                 <input
                     type="checkbox"
+                    aria-invalid={
+                        errors.permissions && index === 0 ? 'true' : undefined
+                    }
+                    aria-describedby={
+                        errors.permissions && index === 0
+                            ? 'tk-perm-error'
+                            : undefined
+                    }
                     value={permission}
                     checked={selected.includes(permission)}
                     onchange={(e) =>
@@ -214,11 +238,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </span>
             </label>
         {/each}
-        {#if errors.permissions}
-            <p id="tk-perm-error" class="tr-field-error">
-                {errors.permissions}
-            </p>
-        {/if}
         {#if hidden > 0}
             <a
                 href="#tk-permissions"
@@ -240,13 +259,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <label class="tr-field-label" for="tk-expires">
             {t('tokens.expires')}
         </label>
-        <select id="tk-expires" class="tr-select" bind:value={expires}>
+        <select
+            id="tk-expires"
+            class="tr-select"
+            aria-invalid={errors.expires ? 'true' : undefined}
+            aria-describedby={errors.expires ? 'tk-expires-error' : undefined}
+            bind:value={expires}
+        >
             {#each EXPIRY_CHOICES as choice (choice)}
                 <option value={choice}>{t(`tokens.expires.${choice}`)}</option>
             {/each}
         </select>
         {#if errors.expires}
-            <p class="tr-field-error">{errors.expires}</p>
+            <p id="tk-expires-error" class="tr-field-error">{errors.expires}</p>
         {/if}
     </div>
 

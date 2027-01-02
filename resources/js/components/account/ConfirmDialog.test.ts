@@ -64,7 +64,9 @@ const shown = (text: string) =>
         (b) => b.textContent?.trim() === text,
     );
 
-const alert = () => document.querySelector('.tr-error[role="alert"]');
+// At the field where there is one, else a line of its own.
+const alert = () =>
+    document.querySelector('.tr-field-error, .tr-error[role="alert"]');
 
 function type(value: string): void {
     const input = document.querySelector<HTMLInputElement>(
@@ -288,6 +290,63 @@ describe('the confirmation dialog', () => {
     });
 });
 
+describe('a refused proof', () => {
+    const field = () =>
+        document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+
+    // Without this the dialog is silent and the focus stays on the button (components with a JSON answer).
+    it('takes the focus to the field the server refused', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                async () =>
+                    new Response(
+                        JSON.stringify({ errors: { code: ['Wrong code.'] } }),
+                        { status: 422 },
+                    ),
+            ),
+        );
+        await open(['totp']);
+        type('000000');
+        button('confirmation.confirm').focus();
+        await submit();
+
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(field());
+    });
+
+    it.each([
+        ['no answer', null],
+        ['the rate limit', 429],
+        ['a fault of the server', 500],
+    ])(
+        'says %s without calling the code wrong, and keeps it',
+        async (_, status) => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => {
+                    if (status === null) {
+                        throw new TypeError('offline');
+                    }
+
+                    return new Response('{}', { status });
+                }),
+            );
+            await open(['totp']);
+            type('000000');
+            await submit();
+
+            expect(field().getAttribute('aria-invalid')).not.toBe('true');
+            expect(field().value).toBe('000000');
+            expect(
+                document.querySelector(
+                    '[role="dialog"] .tr-error[role="alert"]',
+                )?.textContent,
+            ).not.toBe('');
+        },
+    );
+});
+
 describe('an answer that comes after "Cancel"', () => {
     /** Asks for a second, different change and tells what became of it. */
     async function openOther(): Promise<{ result: () => unknown }> {
@@ -356,5 +415,45 @@ describe('an answer that comes after "Cancel"', () => {
 
         expect(second.result()).toBe('open');
         expect(document.body.textContent).toContain('Remove the app');
+    });
+});
+
+describe('a refusal that is no field’s', () => {
+    /** How many live regions hold the words: one announcement each. */
+    const regions = (words: string) =>
+        [
+            ...document.querySelectorAll(
+                '[role="alert"], [role="status"], [aria-live]',
+            ),
+        ].filter((region) => region.textContent?.includes(words)).length;
+
+    it.each([
+        ['no answer', null, 'confirmation.failed'],
+        ['an expired page', 419, 'request.expired'],
+        ['the rate limit', 429, 'request.throttled'],
+        ['a fault of the server', 500, 'request.failed'],
+    ])('is said once, in our words, for %s', async (_, status, words) => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => {
+                if (status === null) {
+                    throw new TypeError('offline');
+                }
+
+                return new Response(
+                    JSON.stringify({ message: 'CSRF token mismatch.' }),
+                    { status },
+                );
+            }),
+        );
+        await open(['totp']);
+        type('000000');
+        await submit();
+
+        const line = document.querySelector(
+            '[role="dialog"] .tr-error[role="alert"]',
+        )!.textContent!;
+        expect(line).toContain(words);
+        expect(regions(line)).toBe(1);
     });
 });

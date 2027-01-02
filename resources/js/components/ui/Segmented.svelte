@@ -11,6 +11,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         hint = '',
         id,
         rowsOnPhone = false,
+        error = null,
     }: {
         label: string;
         options: { value: string; label: string }[];
@@ -19,7 +20,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         hint?: string;
         id: string;
         rowsOnPhone?: boolean;
+        /** Shown under the choice and tied to it like the error of a Field (lib/refusals.ts). */
+        error?: string | null;
     } = $props();
+
+    const describedBy = $derived(
+        [hint ? `${id}-hint` : '', error ? `${id}-error` : '']
+            .filter(Boolean)
+            .join(' ') || undefined,
+    );
 
     /**
      * A choice of a few values as a row of buttons (a radio group): one tab
@@ -50,7 +59,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         class={['tr-seg', rowsOnPhone && 'tr-seg--rows']}
         role="radiogroup"
         aria-labelledby="{id}-label"
-        aria-describedby={hint ? `${id}-hint` : undefined}
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={describedBy}
     >
         {#each options as option, index (option.value)}
             <button
@@ -59,6 +69,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 role="radio"
                 class="tr-seg-option"
                 aria-checked={value === option.value}
+                aria-describedby={error ? `${id}-error` : undefined}
                 tabindex={index === (selected < 0 ? 0 : selected) ? 0 : -1}
                 {disabled}
                 onclick={() => (value = option.value)}
@@ -70,5 +81,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     </div>
     {#if hint}
         <p id="{id}-hint" class="tr-field-hint">{hint}</p>
+    {/if}
+    {#if error}
+        <p id="{id}-error" class="tr-field-error">{error}</p>
     {/if}
 </div>

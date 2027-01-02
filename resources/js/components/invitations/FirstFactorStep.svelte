@@ -4,9 +4,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <script lang="ts">
     import { page, router } from '@inertiajs/svelte';
-    import { Passkeys, ServerError } from '@laravel/passkeys';
+    import { Passkeys } from '@laravel/passkeys';
     import Field from '@/components/ui/Field.svelte';
     import { t } from '@/lib/i18n';
+    import { showRefusal } from '@/lib/refusals';
+    import { noteFieldErrors } from '@/lib/passkey-refusal';
     import { explainPasskeyError } from '@/lib/passkeys';
 
     /**
@@ -61,6 +63,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function submit(event: SubmitEvent): Promise<void> {
         event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
         problem = '';
         usernameProblem = '';
         if (method === 'password') {
@@ -82,26 +85,28 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
 
         busy = true;
+        const query = needsUsername
+            ? `?username=${encodeURIComponent(username.trim())}`
+            : '';
+        const options = `/invite/${invitation}/passkey/options${query}`;
+        let taken = '';
         try {
-            const query = needsUsername
-                ? `?username=${encodeURIComponent(username.trim())}`
-                : '';
-            const response = (await Passkeys.register({
-                name: t('redeem.passkey_name'),
-                routes: {
-                    options: `/invite/${invitation}/passkey/options${query}`,
-                    submit: `/invite/${invitation}/passkey`,
-                },
-            })) as unknown as { redirect?: string };
+            const response = (await noteFieldErrors(
+                () =>
+                    Passkeys.register({
+                        name: t('redeem.passkey_name'),
+                        routes: {
+                            options,
+                            submit: `/invite/${invitation}/passkey`,
+                        },
+                    }),
+                (errors) => (taken = errors.username?.[0] ?? ''),
+            )) as unknown as { redirect?: string };
             router.visit(response.redirect ?? '/');
         } catch (error) {
-            if (
-                needsUsername &&
-                error instanceof ServerError &&
-                error.status === 422 &&
-                error.message === t('invitations.redeem.username_taken')
-            ) {
-                usernameProblem = error.message;
+            if (needsUsername && taken !== '') {
+                usernameProblem = taken;
+                void showRefusal({ username: usernameProblem }, form);
             } else {
                 problem = explainPasskeyError(error, rpId).message;
             }
@@ -153,13 +158,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <label class="tr-check">
                 <input
                     type="checkbox"
-                    aria-describedby="second-factor-notice"
+                    aria-describedby="second-factor-notice{errors.second_factor_acknowledged
+                        ? ' second-factor-error'
+                        : ''}"
+                    aria-invalid={
+                        errors.second_factor_acknowledged ? 'true' : undefined
+                    }
                     bind:checked={acknowledged}
                 />
                 <span>{t('invitations.redeem.second_factor_ack')}</span>
             </label>
             {#if errors.second_factor_acknowledged}
-                <p class="tr-error" role="alert">
+                <p id="second-factor-error" class="tr-error">
                     {errors.second_factor_acknowledged}
                 </p>
             {/if}

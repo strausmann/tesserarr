@@ -23,4 +23,10 @@ final class ConnectMailSecretRequest extends FormRequest
             'discovery' => ['nullable', 'string', 'max:64'],
         ];
     }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return ['jmap_username.required_if' => (string) __('mail_settings.secret.username_required')];
+    }
 }

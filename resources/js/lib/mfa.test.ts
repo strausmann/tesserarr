@@ -47,7 +47,7 @@ describe('startTotp', () => {
         );
         expect(result).toEqual({
             ok: false,
-            field: 'confirmation',
+            field: '',
             message: 'Confirm first.',
         });
     });
@@ -97,7 +97,7 @@ describe('confirmTotp', () => {
         ) as unknown as typeof fetch;
         expect(await confirmTotp('000000', send)).toEqual({
             ok: false,
-            field: 'code',
+            field: '',
             message: '',
         });
     });
@@ -120,7 +120,7 @@ describe('confirmTotp', () => {
             const send = vi.fn(f) as unknown as typeof fetch;
             expect(await confirmTotp('000000', send)).toEqual({
                 ok: false,
-                field: 'code',
+                field: '',
                 // No translations in this test: the key.
                 message: 'request.failed',
             });
@@ -142,7 +142,7 @@ describe('removeTotp', () => {
         );
         expect(refused).toEqual({
             ok: false,
-            field: 'second_factor',
+            field: '',
             message: 'Set up another first.',
         });
     });

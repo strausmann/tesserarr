@@ -178,6 +178,16 @@ return [
     ],
 
     'attributes' => [
+        // The general settings are checked one by one under the field name of their key (App\Settings\SettingKey).
+        'audit_retention_days' => 'Aufbewahrung des Protokolls',
+        'backups_keep' => 'Sicherungen vor einer Migration',
+        'instance_display_name' => 'Anzeigename',
+        'invitations_default_days' => 'Gültigkeit neuer Einladungen',
+        'locale_default' => 'Standardsprache',
+        'time_zone' => 'Zeitzone',
+        'ui_page_size' => 'Listengröße',
+        'ui_theme_default' => 'Standard-Thema',
+
         'action' => 'Aktion',
         'active_job_ids' => 'laufende Aufträge',
         'after_id' => 'Fortsetzung',

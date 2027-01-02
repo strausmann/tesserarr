@@ -43,7 +43,11 @@ describe('useReloadFailure', () => {
         handlers.map.get('httpException')?.();
         expect(failure.since()?.toISOString()).toBe('2026-12-23T10:05:00.000Z');
 
+        // With a message on a field Inertia calls a reload that arrived an error.
+        handlers.map.get('error')?.();
+        expect(failure.since()).toBeNull();
+
         stop();
-        expect(handlers.off).toHaveBeenCalledTimes(3);
+        expect(handlers.off).toHaveBeenCalledTimes(4);
     });
 });

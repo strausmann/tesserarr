@@ -28,4 +28,11 @@ final class IssueTokenRequest extends FormRequest
             'expires' => ['required', 'string', Rule::in(TokenController::EXPIRY_CHOICES)],
         ];
     }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        // "required when preset is missing" means nothing to somebody who ticks permissions.
+        return ['permissions.required_without' => (string) __('tokens.choose_permission')];
+    }
 }

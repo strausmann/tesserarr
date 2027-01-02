@@ -172,10 +172,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         timer = null;
         if (pending?.step !== 'device' || pending.device === null) return;
         timer = setTimeout(() => {
+            // In the background (async): nobody sent it, so a refusal of it moves no focus (lib/refusals.ts).
             router.post(
                 '/settings/mail/device/poll',
                 {},
-                { preserveScroll: true, onFinish: () => schedulePoll() },
+                {
+                    async: true,
+                    showProgress: false,
+                    preserveScroll: true,
+                    // Its own refusal is added to the messages that stand, not put in their place.
+                    onBeforeUpdate: (next) => {
+                        next.props.errors = {
+                            ...page.props.errors,
+                            ...next.props.errors,
+                        };
+                    },
+                    onFinish: () => schedulePoll(),
+                },
             );
         }, pollDelay(pending.device));
     }
@@ -211,6 +224,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         safeHttpsUrl(pending?.device?.verification_uri_complete) ??
             safeHttpsUrl(pending?.device?.verification_uri),
     );
+
+    // The section of token and app password stands open where it is the only way. Bound, not set from the ways: an
+    // attribute is written again with every change around it and would close what the person opened, refusal and all.
+    let secretOpen = $state(false);
+    $effect(() => {
+        const methods = pending?.methods;
+        if (
+            methods &&
+            !methods.includes('device') &&
+            !methods.includes('code')
+        ) {
+            secretOpen = true;
+        }
+    });
 
     let confirmDisconnect = $state(false);
     const encryptions = $derived(
@@ -575,13 +602,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         </details>
                     {/if}
 
-                    <details
-                        class="tr-details"
-                        open={
-                            !pending.methods.includes('device') &&
-                            !pending.methods.includes('code')
-                        }
-                    >
+                    <details class="tr-details" bind:open={secretOpen}>
                         <summary>{t('mail_settings.secret.title')}</summary>
                         <Segmented
                             id="secret-method"
@@ -729,6 +750,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             options={policies}
             bind:value={withoutKey}
             hint={t(`mail_settings.policy.hint.${withoutKey}`)}
+            error={errors.without_key ?? null}
         />
         <label class="tr-check">
             <input type="checkbox" bind:checked={allowPrivate} />
@@ -737,9 +759,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <p class="tr-field-hint">
             {t('mail_settings.policy.private_hosts_hint')}
         </p>
-        {#if errors.without_key}
-            <p class="tr-field-error">{errors.without_key}</p>
-        {/if}
         <button
             type="button"
             class="tr-button self-start"

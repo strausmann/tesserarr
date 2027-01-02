@@ -17,10 +17,13 @@ export function useReloadFailure(now: () => Date = () => new Date()): {
     let failed = $state(false);
 
     $effect(() => {
-        const offSuccess = router.on('success', () => {
+        const arrived = () => {
             shownAt = now();
             failed = false;
-        });
+        };
+        const offSuccess = router.on('success', arrived);
+        // An answer too: with a message standing on a field, Inertia says "error" for a reload that arrived.
+        const offError = router.on('error', arrived);
         const offNetwork = router.on('networkError', () => {
             failed = true;
         });
@@ -33,6 +36,7 @@ export function useReloadFailure(now: () => Date = () => new Date()): {
 
         return () => {
             offSuccess();
+            offError();
             offNetwork();
             offHttp();
         };

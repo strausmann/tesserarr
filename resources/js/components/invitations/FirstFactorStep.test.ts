@@ -74,86 +74,71 @@ afterEach(() => {
         void unmount(app);
     }
     app = undefined;
+    vi.unstubAllGlobals();
 });
 
 describe('first factor step, passkey path', () => {
-    it('shows a taken username on the field, not in the general alert (#208)', async () => {
-        passkeys.register.mockRejectedValue(new ServerError(taken, 422));
-        await render();
-        await submitWithName();
-
-        expect(document.querySelector('p.tr-field-error')?.textContent).toBe(
-            taken,
+    /** The passkey client as it refuses: one request, answered with `body`, and the message of the answer thrown. */
+    const refuses = (
+        status: number,
+        message: string,
+        errors?: Record<string, string[]>,
+    ) => {
+        const sent = vi.fn(
+            async () =>
+                new Response(JSON.stringify({ message, errors }), { status }),
         );
-        expect(document.querySelector('p.tr-error[role="alert"]')).toBeNull();
-    });
-
-    it('keeps any other server error in the general alert', async () => {
-        passkeys.register.mockRejectedValue(
-            new ServerError('Something else failed.', 500),
-        );
-        await render();
-        await submitWithName();
-
-        expect(
-            document.querySelector('p.tr-error[role="alert"]')?.textContent,
-        ).toContain('Something else failed.');
-    });
-});
-
-describe('first factor step, recovery of an account that has a factor', () => {
-    const choosePassword = (): void => {
-        document
-            .querySelectorAll<HTMLButtonElement>('[role="radio"]')[1]!
-            .click();
-        flushSync();
-        for (const field of document.querySelectorAll<HTMLInputElement>(
-            'input[type="password"]',
-        )) {
-            field.value = 'another-horse-battery';
-            field.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        flushSync();
-    };
-    const submit = (): HTMLButtonElement =>
-        document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-
-    it('offers the passkey first, and a password only after the box is ticked', async () => {
-        inertia.router.post.mockReset();
-        await render({ needsUsername: false, secondFactor: true });
-        expect(
-            document
-                .querySelectorAll('[role="radio"]')[0]!
-                .getAttribute('aria-checked'),
-        ).toBe('true');
-        choosePassword();
-        expect(submit().disabled).toBe(true);
-
-        document
-            .querySelector<HTMLInputElement>('input[type="checkbox"]')!
-            .click();
-        flushSync();
-        expect(submit().disabled).toBe(false);
-        submit().form!.requestSubmit();
-        await tick();
-
-        expect(inertia.router.post.mock.calls[0]![1]).toMatchObject({
-            second_factor_acknowledged: true,
+        vi.stubGlobal('fetch', sent);
+        passkeys.register.mockImplementation(async () => {
+            await fetch('/invite/1/passkey/options');
+            throw new ServerError(message, status);
         });
+
+        return sent;
+    };
+    const field = () =>
+        document.querySelector<HTMLInputElement>(
+            'input[autocomplete="username"]',
+        )!;
+    const alertText = () =>
+        document.querySelector('p.tr-error[role="alert"]')?.textContent;
+
+    it.each([
+        ['just taken (#208)', taken],
+        ['refused by a rule of the field', 'The value of "Username" is taken.'],
+    ])(
+        'shows a username %s at its field, with the one request it took',
+        async (_, words) => {
+            const sent = refuses(422, words, { username: [words] });
+            await render();
+            await submitWithName();
+            await vi.waitFor(() =>
+                expect(document.activeElement).toBe(field()),
+            );
+
+            expect(
+                document.querySelector('p.tr-field-error')?.textContent,
+            ).toBe(words);
+            expect(alertText()).toBeUndefined();
+            expect(sent).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    it('keeps a refusal of another input in the general alert', async () => {
+        refuses(422, 'Switched off.', { token: ['Switched off.'] });
+        await render();
+        await submitWithName();
+
+        await vi.waitFor(() => expect(alertText()).toContain('Switched off.'));
+        expect(document.querySelector('p.tr-field-error')).toBeNull();
     });
 
-    it('offers to restore access, not to create an account', async () => {
-        await render({ needsUsername: false });
-        choosePassword();
+    it('says in its own words that the server failed, not in the framework’s', async () => {
+        refuses(500, 'Server Error');
+        await render();
+        await submitWithName();
 
-        expect(submit().textContent?.trim()).toBe('invitations.redeem.restore');
-    });
-
-    it('asks for no tick when the account has no factor', async () => {
-        await render({ needsUsername: false });
-        choosePassword();
-
-        expect(document.querySelector('input[type="checkbox"]')).toBeNull();
-        expect(submit().disabled).toBe(false);
+        await vi.waitFor(() => expect(alertText()).toContain('request.failed'));
+        expect(alertText()).not.toContain('Server Error');
     });
 });

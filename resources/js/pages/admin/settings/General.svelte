@@ -225,11 +225,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 bind:value={draft.locale_default}
                 disabled={locked('locale_default')}
                 hint={t('general.hint.locale')}
+                error={errors.locale_default ?? null}
             />
             {@render lock('locale_default')}
-            {#if errors.locale_default}
-                <p class="tr-field-error">{errors.locale_default}</p>
-            {/if}
 
             <div class="tr-field">
                 <label for="time-zone" class="tr-field-label">
@@ -247,7 +245,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                         spellcheck="false"
                         enterkeyhint="done"
                         placeholder={t('general.time_zone.search')}
-                        aria-describedby="time-zone-hint"
+                        aria-describedby="time-zone-hint{errors.time_zone
+                            ? ' time-zone-error'
+                            : ''}"
                         aria-invalid={errors.time_zone ? 'true' : undefined}
                         disabled={locked('time_zone')}
                         bind:value={draft.time_zone}
@@ -263,7 +263,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     {t('general.hint.time_zone')}
                 </p>
                 {#if errors.time_zone}
-                    <p class="tr-field-error">{errors.time_zone}</p>
+                    <p id="time-zone-error" class="tr-field-error">
+                        {errors.time_zone}
+                    </p>
                 {/if}
             </div>
             {@render lock('time_zone')}
@@ -281,11 +283,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     bind:value={draft.ui_page_size}
                     disabled={locked('ui_page_size')}
                     hint={t('general.hint.page_size')}
+                    error={errors.ui_page_size ?? null}
                 />
                 {@render lock('ui_page_size')}
-                {#if errors.ui_page_size}
-                    <p class="tr-field-error">{errors.ui_page_size}</p>
-                {/if}
             </div>
             <div class="flex flex-col gap-2">
                 <Segmented
@@ -295,11 +295,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     bind:value={draft.ui_theme_default}
                     disabled={locked('ui_theme_default')}
                     hint={t('general.hint.theme')}
+                    error={errors.ui_theme_default ?? null}
                 />
                 {@render lock('ui_theme_default')}
-                {#if errors.ui_theme_default}
-                    <p class="tr-field-error">{errors.ui_theme_default}</p>
-                {/if}
             </div>
             <div class="flex flex-col gap-2">
                 <Field

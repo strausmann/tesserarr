@@ -46,8 +46,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let confirmButton = $state<HTMLButtonElement>();
     let removeButton = $state<HTMLButtonElement>();
     // A change the server refused for want of a confirmation is said where it was asked for.
-    let saveNote = $state<HTMLParagraphElement>();
-    let removeNote = $state<HTMLParagraphElement>();
     onDestroy(clearKeyRefusal);
 
     /** The focus follows the question and comes back when it is taken back. */
@@ -84,13 +82,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     keyRefusal.at = 'save';
                     keyRefusal.message = refused.confirmation ?? '';
                 },
-                onFinish: async () => {
-                    busy = false;
-                    if (keyRefusal.at === 'save') {
-                        await tick();
-                        saveNote?.scrollIntoView?.({ block: 'nearest' });
-                    }
-                },
+                onFinish: () => (busy = false),
             },
         );
     }
@@ -124,7 +116,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     await tick();
                     // The confirming button is gone; the one that opened the question takes the focus.
                     removeButton?.focus({ preventScroll: true });
-                    removeNote?.scrollIntoView?.({ block: 'nearest' });
                 }
             },
         });
@@ -190,7 +181,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <!-- Outside the block above: the key may be gone by the time the answer is here. -->
     {#if keyRefusal.at === 'remove' && keyRefusal.message}
-        <p bind:this={removeNote} class="tr-error" role="alert">
+        <p class="tr-error" role="alert">
             {keyRefusal.message}
         </p>
     {/if}
@@ -236,7 +227,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('account.pgp.save')}
         </button>
         {#if keyRefusal.at === 'save' && keyRefusal.message}
-            <p bind:this={saveNote} class="tr-error" role="alert">
+            <p class="tr-error" role="alert">
                 {keyRefusal.message}
             </p>
         {/if}

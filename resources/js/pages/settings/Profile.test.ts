@@ -79,6 +79,36 @@ describe('the profile form', () => {
     });
 });
 
+describe('a refused profile', () => {
+    it('ties each message to its field', async () => {
+        vi.spyOn(router, 'visit').mockImplementation((_, options) => {
+            options?.onError?.({
+                username: 'taken',
+                display_name: 'too long',
+            });
+        });
+        render(answer({}));
+
+        document.querySelector('form')!.requestSubmit();
+        await tick();
+        flushSync();
+
+        for (const [id, message] of [
+            ['username', 'username-error'],
+            ['display_name', 'display-name-error'],
+        ] as const) {
+            expect(field(id).getAttribute('aria-invalid')).toBe('true');
+            expect(field(id).getAttribute('aria-describedby')).toBe(message);
+        }
+        expect(
+            document.getElementById('username-error')!.textContent,
+        ).toContain('taken');
+        expect(
+            document.getElementById('display-name-error')!.textContent,
+        ).toContain('too long');
+    });
+});
+
 describe('the heading', () => {
     it('stands without a description', () => {
         app = mount(Heading as Component<Record<string, unknown>>, {

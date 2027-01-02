@@ -513,8 +513,8 @@ input:
   `inputmode`, `autocomplete`, `autocapitalize`, `autocorrect` and `spellcheck` from the table in
   `resources/js/lib/fields.ts`; `enterkeyhint` follows the field's place in its form (`next`, then `go` or `done`,
   always `search` on a search), and Enter moves to the next field. Do not set them by hand on a bare `<input>`. An error
-  goes into the field's `error`, which sets `aria-invalid` and `aria-describedby`; after a failed submit,
-  `focusFirstInvalid()` moves the focus to the first one.
+  goes into the field's `error`, which sets `aria-invalid` and `aria-describedby`; what happens after a refused submit
+  is under "Web UI: refusals".
 - Every dialog, the phone menu included, goes through `resources/js/components/ui/Dialog.svelte`: the layer covers the
   visible area, the frame sits at the top on a short screen and scrolls inside, the focus stays inside, Escape and a tap
   beside it close it (a child that handles Escape first calls `preventDefault`), and the focus goes back to the opener.
@@ -556,12 +556,59 @@ input:
   `resources/js/lib/viewport-units.test.ts` fails on a fixed viewport height anywhere in `resources/js`, `resources/css`
   and `resources/views`.
 
+### Web UI: refusals
+
+A refusal of the server is seen without scrolling, read by a screen reader and worded in the reader's language: the
+account's once `SetLocale` has run, the guest's cookie or else the browser's where the answer is made before that.
+The token API and the satellites answer other programs and stay in English.
+One place shows it for every page and dialog, so a new form has little to do (`resources/js/lib/refusals.ts`,
+`resources/js/components/Refusals.svelte`):
+
+- **An Inertia form or visit: nothing but the marking.** Put the message at its field: `error` of `Field` or `Segmented`,
+  or for an own control `aria-invalid="true"` plus `aria-describedby` naming the element with the message. After the
+  answer, the first refused field of the form or dialog that was sent gets the focus and comes into view. The focus is
+  not moved for a button that is no form, or when the person has put it elsewhere since sending.
+- **A message that no field carries** (`confirmation`, `login_method`, any other key) may be shown where it belongs, in a
+  `role="alert"` of its own. Whatever the page or dialog does not show appears in the shared place, so nothing is
+  swallowed. "Shown" means that a visible element contains the message text; a page that words a message itself, from a
+  code, marks that element with `data-refusal="<key>"`.
+- **A background request** (`async: true`, polling) follows the same rules, but moves no focus and leaves what the shared
+  place already shows. An answer for a page the person has left is dropped. It also leaves the messages of the fields:
+  Inertia is told to keep them for every background visit, and a poll that brings its own error adds it in
+  `onBeforeUpdate`. While a message stands, Inertia reports such a reload as `onError` although the props arrived, so a
+  caller takes them from `onBeforeUpdate`. `layouts/toasters.test.ts` lists every `async: true`.
+- **A request answered in JSON** calls `showRefusal(errors, form)` once the messages are in the component's state, with
+  the form taken before the first `await`, right after the component has set its own message. `layouts/toasters.test.ts`
+  counts those calls, and fails for a component that reads `errors`, `message` or `reason` of an awaited value without
+  one and without being listed there; it does not follow a value handed on to another function or component.
+- **A message of a JSON answer is shown through `serverWords(status, message)`** (`resources/js/lib/server-words.ts`):
+  only the application's own words for 403, 409 and 422 pass; an expired page and any other status get the interface's
+  words. Never put `body.message` on the page as it is.
+- **Only what the server judged is a field's error.** A network failure, the rate limit or a fault of the server says
+  nothing about the input: show it in a `role="alert"` of its own, keep what was typed, and do not set `aria-invalid`.
+- Do not add a `scrollIntoView` or a focus move of your own for a refusal.
+- **A section that opens and closes** (`<details>`) is bound (`bind:open`), not set from data: an attribute is written
+  again with other changes around it, and the section would close over a refusal.
+- A second, identical change sent while the first is on its way is held back (`resources/js/lib/double-send.ts`), so a
+  form needs no guard of its own against Enter plus a click. A request that stays without an answer is given up when its
+  dialog is closed and opened again, and a later second press says that the change is still being sent.
+- A message that belongs to a field of a group (permissions) stands above the choices, so that it is in sight together
+  with the first one, which gets the focus.
+- The message comes translated from the server: `__()` with a key that has a German text
+  (`tests/Feature/GermanRefusalsTest.php`). `SetLocale` runs right after the session, before the sign-in check, the rate
+  limit and the confirmation check. What refuses earlier (the global checks, the session limits, another site's
+  request without a session, an unknown address or method) does not read the account: it takes the language of the
+  guest's cookie, else the browser's.
+- A full status page (`resources/views/errors/`) says in a sentence what to do, from the keys `error_page.<code>.title`
+  and `.message`; a code without its own uses `4xx` or `5xx`.
+
 ### Web UI: language, sections and empty views
 
 - **Two languages.** Every text of the interface is a key in `lang/en.json` and `lang/de.json`, read with `t(key,
   params)` from `resources/js/lib/i18n.ts` (placeholders `:name`). Both files hold the same keys and placeholders; a
   test fails otherwise. The server picks the language per request (`App\Http\Middleware\SetLocale`: the profile, then
-  `Accept-Language`, then English) and sends it as the Inertia props `locale` and `translations`.
+  the guest's cookie, then `Accept-Language`, then the setting `locale.default`, which is English until set) and sends
+  it as the Inertia props `locale` and `translations`.
 - **Collapsible sections** use `resources/js/components/ui/Collapsible.svelte` with a key from
   `App\Http\Ui\CollapsibleSection`; the server stores the state per user (`ui.collapsed`) and refuses other keys. A
   new collapsible section adds its case there.

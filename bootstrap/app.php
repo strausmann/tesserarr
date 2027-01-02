@@ -46,6 +46,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Inertia\Inertia;
 use Webauthn\Exception\WebauthnException;
 
@@ -108,6 +109,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // The limit of a route admits a held body (IncomingRequest): behind the sign-in, the throttle and the permission
         // check of the route (ADR-0044).
         $middleware->appendToPriorityList(Authorize::class, LimitRequestBody::class);
+
+        // The language is chosen as soon as the session is there, before anything that words a refusal: the sign-in
+        // check, the rate limit and the confirmation check would otherwise answer in the default language.
+        $middleware->appendToPriorityList(ShareErrorsFromSession::class, SetLocale::class);
 
         $middleware->alias([
             // The framework's throttle, keyed by an HMAC of the address for a guest (ADR-0024, point 4).
@@ -199,6 +204,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // First, and it renders nothing itself: an answer made before SetLocale ran gets its language from the request.
+        $exceptions->render(function (Throwable $e, Request $request): null {
+            SetLocale::chooseForRefusal($request);
+
+            return null;
+        });
+
         // A failed validation goes back with its messages and without the input. The framework would flash every field
         // into the session, also of a visitor without a sign-in; no page reads it back (Inertia forms keep what was
         // typed in the browser). A response of the request's own and JSON answers are the framework's.

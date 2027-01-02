@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         settleConfirmation,
     } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
+    import { showRefusal } from '@/lib/refusals';
     import { explainPasskeyError } from '@/lib/passkeys';
 
     /**
@@ -44,6 +45,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let loading = $state(false);
     let busy = $state(false);
     let error = $state('');
+    let refusedField = $state(false);
     let code = $state('');
     let password = $state('');
     let open = $state(false);
@@ -89,12 +91,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         await send(confirmWithUpstream);
     }
 
+    const typed = $derived(way !== 'passkey' && way !== 'upstream_bootstrap');
+
     async function withSecret(event: SubmitEvent): Promise<void> {
         event.preventDefault();
-        await send((action) =>
-            way === 'totp'
-                ? confirmWithCode(action, code)
-                : confirmWithPassword(action, password),
+        const form = event.currentTarget as HTMLFormElement;
+        await send(
+            (action) =>
+                way === 'totp'
+                    ? confirmWithCode(action, code)
+                    : confirmWithPassword(action, password),
+            form,
         );
     }
 
@@ -105,6 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      */
     async function send(
         request: (action: SecurityAction) => Promise<ConfirmResult>,
+        form: HTMLFormElement | null = null,
     ): Promise<void> {
         const asked = pending;
         if (asked === null) {
@@ -112,6 +120,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         busy = true;
         error = '';
+        refusedField = false;
         let result: ConfirmResult;
         try {
             result = await request(asked.action);
@@ -126,12 +135,23 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             settleConfirmation(true);
         } else {
             error = result.message || t('confirmation.failed');
+            refusedField = result.field !== '';
+            // A refused code or password is said at its field, which gets the focus; anything else, a line of its own
+            // (lib/refusals.ts). Called before that line is drawn: what stands already counts as read out, and the
+            // shared place would say it a second time.
+            if (form) {
+                void showRefusal({ code: error }, form);
+            }
         }
     }
 </script>
 
 <Dialog bind:open title={t('confirmation.title')} onclose={cancel}>
-    <div class="flex flex-col gap-4" aria-busy={loading || busy}>
+    <div
+        class="flex flex-col gap-4"
+        aria-busy={loading || busy}
+        data-confirming
+    >
         {#if pending}
             <p>{pending.label}</p>
         {/if}
@@ -165,6 +185,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     purpose="one-time-code"
                     label={t('confirmation.code')}
                     bind:value={code}
+                    error={refusedField ? error || null : null}
                     required
                     placeholder={t('confirmation.code_placeholder')}
                 />
@@ -202,6 +223,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     purpose="password"
                     label={t('confirmation.password')}
                     bind:value={password}
+                    error={refusedField ? error || null : null}
                     required
                 />
                 <p class="tr-sub">
@@ -219,7 +241,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </form>
         {/if}
 
-        {#if error}
+        {#if error && !(typed && refusedField)}
             <p class="tr-error" role="alert">{error}</p>
         {/if}
 

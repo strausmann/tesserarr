@@ -256,6 +256,13 @@
         border-bottom: 1px solid var(--tr-line);
     }
 
+    /* Whatever is scrolled into sight, a focused field above all, stays clear of the bar that sticks to the top. */
+    html:has(.tr-topbar) {
+        scroll-padding-top: calc(
+            max(12px, env(safe-area-inset-top, 0px)) + 56px
+        );
+    }
+
     .tr-topbar > .tr-icon-button {
         justify-self: start;
     }
@@ -306,6 +313,10 @@
     @media (min-width: 1024px) {
         .tr-topbar {
             display: none;
+        }
+
+        html:has(.tr-topbar) {
+            scroll-padding-top: 0;
         }
 
         /* The list scrolls, the foot (account, sign-out, version) stays in
@@ -1932,6 +1943,53 @@
         margin: 0;
         color: var(--tr-bad);
         font-size: var(--tr-text-small);
+    }
+
+    /* Refusals.svelte: nothing is drawn until there is a message. On the page it stands at the top of the visible
+       area, above the on-screen keyboard; in a dialog between the title and the part that scrolls. */
+    .tr-refusals[data-open='true'] {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--tr-space-2);
+        padding: var(--tr-space-2) var(--tr-space-2) var(--tr-space-2)
+            var(--tr-space-4);
+        border: 1px solid var(--tr-bad);
+        border-radius: var(--tr-r-3);
+        background: var(--tr-surface);
+    }
+
+    .tr-refusals-list {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: var(--tr-space-2);
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .tr-refusals[data-open='true'] .tr-refusals-list {
+        align-self: center;
+        max-height: calc(var(--vvh, 100dvh) / 3);
+        overflow-y: auto;
+    }
+
+    .tr-refusals[data-refusals='page'][data-open='true'] {
+        position: fixed;
+        inset-block-start: calc(var(--vv-top, 0px) + var(--tr-space-2));
+        inset-inline: var(--tr-space-2);
+        z-index: 55;
+        max-width: 32rem;
+        margin-inline: auto;
+        box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
+    }
+
+    .tr-dialog > .tr-refusals[data-open='true'] {
+        margin: var(--tr-space-3) 20px 0;
+    }
+
+    /* The frame of a dialog without a title starts under its close button. */
+    .tr-dialog > .tr-dialog-close + .tr-refusals[data-open='true'] {
+        margin-top: calc(12px + var(--tr-icon-button-hit) + var(--tr-space-2));
     }
 
     /* Segmented.svelte: a few values as one row of buttons. */

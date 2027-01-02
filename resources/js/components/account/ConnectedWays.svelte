@@ -25,8 +25,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let busy = $state(false);
     let problem = $state<string | null>(null);
     let refusal = $state<string | null>(null);
-    let note = $state<HTMLParagraphElement>();
-    let refusalNote = $state<HTMLParagraphElement>();
     let open = $state(false);
     let editing = $state<WayIdentity | null>(null);
 
@@ -34,21 +32,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         (page.props.errors ?? {}) as Record<string, string>,
     );
     // Each refusal stands where its action was asked for: connecting in the panel, with what a provider sent the
-    // person back with, disconnecting in the dialog. Other actions of the page say theirs themselves.
+    // person back with, disconnecting in the dialog. Other actions of the page say theirs themselves. Bringing it into
+    // sight is lib/refusals.ts.
     const shownProblem = $derived(problem ?? errors.link ?? null);
-
-    // The page is longer than the screen, and a dialog can be: a message nobody sees is none. Also on arrival, back
-    // from a provider.
-    $effect(() => {
-        if (shownProblem) {
-            note?.scrollIntoView?.({ block: 'nearest' });
-        }
-    });
-    $effect(() => {
-        if (refusal) {
-            refusalNote?.scrollIntoView?.({ block: 'nearest' });
-        }
-    });
 
     function when(iso: string | null): string {
         return iso === null ? '' : new Date(iso).toLocaleDateString(locale());
@@ -206,7 +192,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     {/if}
 
     {#if shownProblem}
-        <p bind:this={note} class="tr-error" role="alert">{shownProblem}</p>
+        <p class="tr-error" role="alert">{shownProblem}</p>
     {/if}
 </section>
 
@@ -228,7 +214,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {t('account.ways.disconnect')}
         </button>
         {#if refusal}
-            <p bind:this={refusalNote} class="tr-error" role="alert">
+            <p class="tr-error" role="alert">
                 {refusal}
             </p>
         {/if}

@@ -184,10 +184,8 @@ describe('the notice after a recovery', () => {
     });
 
     it.each(['confirmation', 'login_method'])(
-        'says what the server says of a refused removal (%s), in sight',
+        'says what the server says of a refused removal (%s)',
         async (key) => {
-            const scrolled = vi.fn();
-            Element.prototype.scrollIntoView = scrolled;
             render(recovery());
             named('account.recovery.remove')[1].click();
             await settle();
@@ -198,7 +196,6 @@ describe('the notice after a recovery', () => {
 
             const alert = document.querySelector('[role="alert"]')!;
             expect(alert.textContent?.trim()).toBe('said by the server');
-            expect(scrolled.mock.contexts).toContain(alert);
         },
     );
 

@@ -338,9 +338,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </section>
         {/if}
     {:else}
-        {#if errors.token}
-            <p class="tr-error" role="alert">{errors.token}</p>
-        {:else if token === '' && !looking}
+        {#if !errors.token && token === '' && !looking}
             <p>{t('invitations.redeem.paste_lead')}</p>
         {/if}
         {#if looking && !errors.token}
@@ -353,6 +351,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     label={t('invitations.redeem.paste')}
                     bind:value={pasted}
                     required
+                    error={errors.token ?? null}
                 />
                 <button
                     type="submit"

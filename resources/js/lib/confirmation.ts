@@ -3,6 +3,7 @@
 
 import { Passkeys } from '@laravel/passkeys';
 import { appHeaders, inlineFetch } from './app-api';
+import { serverWords } from './server-words';
 import { isThrottled, retryAfter, throttledText } from './throttled';
 import { appFetch } from './updates.svelte';
 
@@ -54,6 +55,7 @@ const KINDS: readonly ProofKind[] = [
     'upstream_bootstrap',
 ];
 
+/** `field` names the input the server judged and refused; it is '' for anything else, which is no fault of an input. */
 export type ConfirmResult =
     | { ok: true }
     | { ok: false; field: string; message: string };
@@ -113,7 +115,7 @@ async function refusal(
     fields: string[],
 ): Promise<ConfirmResult> {
     let message = '';
-    let field = fields[0];
+    let field = '';
     // The rate limit is no wrong code: its own text, with the wait (lib/throttled.ts), shown in the dialog.
     if (isThrottled(response.status)) {
         return {
@@ -122,11 +124,13 @@ async function refusal(
             message: throttledText(retryAfter(response.headers)),
         };
     }
+    let said: unknown;
     try {
         const body = (await response.json()) as {
             message?: string;
             errors?: Record<string, string[]>;
         };
+        said = body.message;
         for (const name of fields) {
             const first = body.errors?.[name]?.[0];
             if (first) {
@@ -135,10 +139,10 @@ async function refusal(
                 break;
             }
         }
-        message ||= body.message ?? '';
     } catch {
-        // No JSON: the message stays empty, the dialog shows its own.
+        // No JSON: our own words below.
     }
+    message ||= serverWords(response.status, said);
 
     return { ok: false, field, message };
 }

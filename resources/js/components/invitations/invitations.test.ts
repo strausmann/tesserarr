@@ -327,9 +327,9 @@ describe('Redeem', () => {
         };
         await render(Redeem, { invitation: null, methods: [] });
 
-        expect(document.querySelector('[role="alert"]')?.textContent).toBe(
-            'cannot be used',
-        );
+        expect(
+            document.querySelector('.tr-field-error')?.textContent?.trim(),
+        ).toBe('cannot be used');
     });
 
     it('welcomes, then shows the method step with the note that no method is on yet', async () => {

@@ -4,7 +4,7 @@
 import { Passkeys } from '@laravel/passkeys';
 import { appHeaders, inlineFetch } from './app-api';
 import { isThrottled, retryAfter, throttledText } from './throttled';
-import { requestFailedText } from './unanswered';
+import { serverWords } from './server-words';
 import { appFetch } from './updates.svelte';
 
 /**
@@ -17,6 +17,7 @@ import { appFetch } from './updates.svelte';
  */
 export type MfaWay = 'passkey' | 'totp' | 'recovery';
 
+/** `field` names the input the server judged and refused; it is '' for anything else, which is no fault of an input. */
 export type MfaResult =
     | { ok: true }
     | { ok: false; field: string; message: string };
@@ -49,7 +50,7 @@ async function refusal(
     response: Response,
     fields: string[],
 ): Promise<MfaResult> {
-    let field = fields[0];
+    let field = '';
     let message = '';
     // The rate limit is no wrong code: its own text, with the wait (lib/throttled.ts), shown where the refusal is.
     if (isThrottled(response.status)) {
@@ -59,15 +60,13 @@ async function refusal(
             message: throttledText(retryAfter(response.headers)),
         };
     }
-    // A fault of the server carries its own English text ("Server Error"): not for the person.
-    if (response.status >= 500) {
-        return { ok: false, field, message: requestFailedText() };
-    }
+    let said: unknown;
     try {
         const body = (await response.json()) as {
             message?: string;
             errors?: Record<string, string[]>;
         };
+        said = body.message;
         for (const name of fields) {
             const first = body.errors?.[name]?.[0];
             if (first) {
@@ -76,10 +75,10 @@ async function refusal(
                 break;
             }
         }
-        message ||= body.message ?? '';
     } catch {
-        // No JSON: the caller shows its own message.
+        // No JSON: our own words below.
     }
+    message ||= serverWords(response.status, said);
 
     return { ok: false, field, message };
 }
