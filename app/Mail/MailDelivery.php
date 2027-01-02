@@ -26,6 +26,8 @@ enum MailDelivery: string
     case NoTransport = 'no_transport';
     /** Not sent: the sending account is set up but needs a new sign-in (its grant was refused). The link is shown instead. */
     case ReauthRequired = 'reauth_required';
+    /** Not sent: the mail could not be put into the queue. The invitation stands and the link is shown instead. */
+    case QueueFailed = 'queue_failed';
 
     public function sent(): bool
     {

@@ -10,13 +10,17 @@ namespace App\Mail;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Audit\AuditOutcome;
+use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\IssuedInvitation;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
+use Illuminate\Support\Facades\Log;
 use SensitiveParameter;
+use Throwable;
 
 /**
  * Sends the link of an invitation by mail (task 10a, pre-flight K17).
@@ -92,11 +96,34 @@ final class InvitationMailer
             $mail->withSuppliedKey();
         }
         $mail->forInvitation((int) $invitation->getKey());
-        $this->outgoing->queue($email, $locale, $mail);
+        try {
+            $this->outgoing->queue($email, $locale, $mail);
+        } catch (Throwable $failed) {
+            $this->recordNotQueued($invitation, $by, $context, $failed);
+
+            return MailDelivery::QueueFailed;
+        }
 
         $delivery = $armored !== null ? MailDelivery::Encrypted : MailDelivery::Plain;
         $this->audit->record(AuditAction::InvitationMailed, $by, $invitation, [...$context, 'encrypted' => $armored !== null]);
 
         return $delivery;
+    }
+
+    /**
+     * The invitation is committed and its link exists only in the answer of this request: an outage of the queue must
+     * not lose it. Only the class of the failure is logged, as the message of a failed insert holds its values.
+     *
+     * @param  array{invitation: int, kind: string}  $context
+     */
+    private function recordNotQueued(Invitation $invitation, Actor $by, array $context, Throwable $failed): void
+    {
+        Log::error('The mail of an invitation could not be queued.', [...$context, 'error' => $failed::class]);
+        try {
+            $this->audit->record(AuditAction::InvitationMailFailed, $by, $invitation, ['invitation' => $context['invitation'], 'reason' => 'queue_failed'], AuditOutcome::Denied);
+        } catch (Throwable $unrecorded) {
+            // The queue and the audit log are tables of the same database.
+            Log::error('That the mail of an invitation was not queued could not be written to the audit log.', [...$context, 'error' => $unrecorded::class]);
+        }
     }
 }
