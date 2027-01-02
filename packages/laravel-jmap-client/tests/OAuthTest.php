@@ -268,7 +268,7 @@ it('keeps only a short error code of the server, never a text it chose', functio
 
     // The token endpoint (device poll) …
     expect(fn () => $flow->poll(oauthServer(), 'swc1.EXAMPLE_client', $device))
-        ->toThrow(fn (OAuthFailed $e) => expect($e->reason)->toBe($reason)->and($e->getMessage())->not->toContain('@')->not->toContain(str_repeat('x', 41)));
+        ->toThrow(fn (OAuthFailed $e) => expect($e->reason)->toBe($reason)->and($e->error)->toBe($reason)->and($e->getMessage())->not->toContain('@')->not->toContain(str_repeat('x', 41)));
     // … and the redirect back from the authorization endpoint.
     $code = new AuthorizationCodeFlow(new TokenEndpoint($http, oauthGuard()));
     $request = $code->begin(oauthServer(), 'tesserarr', 'https://tesserarr.example.org/admin/mail/oauth/callback');

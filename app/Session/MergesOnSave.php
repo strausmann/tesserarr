@@ -7,11 +7,16 @@ declare(strict_types=1);
 
 namespace App\Session;
 
+use BackedEnum;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use LogicException;
 use RuntimeException;
 use Throwable;
+use UnitEnum;
+
+use function Illuminate\Support\enum_value;
 
 /**
  * A session store that does not write its whole copy back at the end of a request (ADR-0043):
@@ -34,6 +39,9 @@ trait MergesOnSave
 
     private const WRITE_ATTEMPTS = 3;
 
+    /** Flashed key to the stamp of the flash that set it. */
+    private const STAMPS = '_flash.stamp';
+
     /** How long the id of a destroyed session counts as just ended. */
     private const LATE_SECONDS = 60;
 
@@ -54,9 +62,23 @@ trait MergesOnSave
     /** The stored CSRF token is another one than this request worked with. */
     private bool $tokenReplaced = false;
 
+    /**
+     * Every flash gets a stamp of its own. A message set again with the same text would otherwise leave the stored
+     * data as it was, and a request that ages the old one would take it along (SessionMerge).
+     */
+    public function flash(BackedEnum|UnitEnum|string $key, $value = true)
+    {
+        parent::flash($key, $value);
+
+        $stamps = (array) $this->get(self::STAMPS, []);
+        $stamps[enum_value($key)] = Str::random(8);
+        $this->put(self::STAMPS, $stamps);
+    }
+
     public function save()
     {
         $this->ageFlashData();
+        $this->pruneStamps();
 
         $this->prepareErrorBagForSerialization();
 
@@ -227,11 +249,11 @@ trait MergesOnSave
         // The error bag is an object in a running request: compared and merged in its stored form, as one value.
         $this->prepareErrorBagForSerialization();
         $merged = SessionMerge::merge($this->base, $this->normalised($this->attributes), $theirs);
-        // Flashed by another request since this one read: a new key, or a new value under a known one.
+        // Flashed by another request since this one read: a new key, or one set anew.
         $seen = (array) Arr::get($this->base, '_flash.old', []);
         $inherited = array_values(array_filter(
             (array) Arr::get($theirs, '_flash.old', []),
-            fn (mixed $key): bool => ! in_array($key, $seen, true) || ! SessionMerge::same(Arr::get($this->base, (string) $key), Arr::get($theirs, (string) $key)),
+            fn (mixed $key): bool => ! in_array($key, $seen, true) || SessionMerge::setAnew($this->base, $theirs, (string) $key),
         ));
         if ($inherited !== []) {
             Arr::set($merged, '_flash.old', array_values(array_diff((array) Arr::get($merged, '_flash.old', []), $inherited)));
@@ -240,6 +262,21 @@ trait MergesOnSave
         $this->attributes = $merged;
         $this->base = $theirs;
         $this->marshalErrorBag();
+    }
+
+    /** A stamp goes with its message. */
+    private function pruneStamps(): void
+    {
+        if (! $this->has(self::STAMPS)) {
+            return;
+        }
+        $flashed = array_map('strval', [...(array) $this->get('_flash.old', []), ...(array) $this->get('_flash.new', [])]);
+        $stamps = array_intersect_key((array) $this->get(self::STAMPS), array_flip($flashed));
+        if ($stamps === []) {
+            $this->forget(self::STAMPS);
+        } else {
+            $this->put(self::STAMPS, $stamps);
+        }
     }
 
     private function stored(string $id): string

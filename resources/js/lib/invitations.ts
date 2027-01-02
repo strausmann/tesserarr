@@ -61,7 +61,8 @@ export type MailDelivery =
     | 'no_address'
     | 'key_invalid'
     | 'no_transport'
-    | 'reauth_required';
+    | 'reauth_required'
+    | 'queue_failed';
 
 /** Where the link goes by mail: an address and a key for a new person, or the account's own address for a recovery. */
 export type MailRequest = { email?: string; key?: string; send?: boolean };
@@ -109,6 +110,7 @@ const DELIVERIES: MailDelivery[] = [
     'key_invalid',
     'no_transport',
     'reauth_required',
+    'queue_failed',
 ];
 
 /** The delivery the server reported; an unknown value counts as "no mail". */

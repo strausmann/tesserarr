@@ -143,6 +143,14 @@ it('maps a method error to a classified exception without the server text', func
     });
 });
 
+it('carries no server text in the error type or in the message of a refused call', function () {
+    $failed = new JmapMethodFailed('unknown recipient alice@example.com', 'Email/query');
+
+    expect($failed->type)->toBe('unknown')
+        ->and($failed->reason)->toBe('unknown')
+        ->and($failed->getMessage())->toBe('The JMAP method Email/query failed with the error type unknown.');
+});
+
 it('maps a refused submission to its SetError type without the description', function () {
     $client = new JmapClient(jmapFakeHttp(['mailboxes.json', 'identities.json', 'submit-not-created.json', 'destroy-draft.json']), JMAP_SESSION_URL, new BearerToken('EXAMPLE_token'));
 

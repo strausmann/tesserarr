@@ -69,6 +69,7 @@ final class SessionMerge
             }
             $merged = self::pick($merged, $key, $base, $mine, $theirs, self::MAPS[$key] ?? 0);
         }
+        $merged = self::restoreFlashed($merged, $base, $mine, $theirs);
 
         foreach ($signIn as $path => $value) {
             [$top, $below] = explode("\0", $path."\0");
@@ -140,9 +141,25 @@ final class SessionMerge
     }
 
     /**
+     * Whether $side set the flashed $key again since $base: another value, or a new stamp where the value is the
+     * same as before (MergesOnSave::flash). A message that was removed, as by ageing, was not set.
+     *
+     * @param  array<array-key, mixed>  $base
+     * @param  array<array-key, mixed>  $side
+     */
+    public static function setAnew(array $base, array $side, string $key): bool
+    {
+        $stamp = $side['_flash']['stamp'][$key] ?? null;
+
+        return Arr::has($side, $key)
+            && (($stamp !== null && $stamp !== ($base['_flash']['stamp'][$key] ?? null))
+                || ! self::same(Arr::get($base, $key), Arr::get($side, $key)));
+    }
+
+    /**
      * The two lists of flashed keys as sets. A key leaves a list when this request took it off and the other one did
-     * not set its value anew, and it is on the list when this request set its value anew: a value that survives the
-     * merge keeps the mark that lets it expire.
+     * not set it anew, and it is on the list when this request set it anew: a value that survives the merge keeps
+     * the mark that lets it expire. The stamps are merged entry by entry and kept for the listed keys.
      *
      * @param  array<array-key, mixed>  $base
      * @param  array<array-key, mixed>  $mine
@@ -151,15 +168,54 @@ final class SessionMerge
      */
     private static function flash(array $base, array $mine, array $theirs): array
     {
-        $renewed = static fn (array $side, mixed $key): bool => ! self::same(Arr::get($base, (string) $key), Arr::get($side, (string) $key));
         $lists = [(array) ($base['_flash'] ?? []), (array) ($mine['_flash'] ?? []), (array) ($theirs['_flash'] ?? [])];
 
         $merged = [];
         foreach (array_keys($lists[0] + $lists[1] + $lists[2]) as $list) {
+            if ($list === 'stamp') {
+                continue;
+            }
             [$was, $is, $stored] = [(array) ($lists[0][$list] ?? []), (array) ($lists[1][$list] ?? []), (array) ($lists[2][$list] ?? [])];
-            $removed = array_filter(array_diff($was, $is), static fn (mixed $key): bool => ! $renewed($theirs, $key));
-            $added = array_filter($is, static fn (mixed $key): bool => ! in_array($key, $was, true) || $renewed($mine, $key));
+            $removed = array_filter(array_diff($was, $is), static fn (mixed $key): bool => ! self::setAnew($base, $theirs, (string) $key));
+            $added = array_filter($is, static fn (mixed $key): bool => ! in_array($key, $was, true) || self::setAnew($base, $mine, (string) $key));
             $merged[$list] = array_values(array_unique([...array_diff($stored, $removed), ...$added]));
+        }
+
+        $stamps = [];
+        $sides = [(array) ($lists[0]['stamp'] ?? []), (array) ($lists[1]['stamp'] ?? []), (array) ($lists[2]['stamp'] ?? [])];
+        $listed = array_map('strval', array_merge([], ...array_values($merged)));
+        foreach ($listed as $key) {
+            $stamps = self::pick($stamps, $key, $sides[0], $sides[1], $sides[2], 0);
+        }
+        if ($stamps !== []) {
+            $merged['stamp'] = $stamps;
+        }
+
+        return $merged;
+    }
+
+    /**
+     * A message set anew wins over a request that only aged it away, also where its text is the one from before and
+     * the three-way merge of the value alone would take the removal.
+     *
+     * @param  array<array-key, mixed>  $merged
+     * @param  array<array-key, mixed>  $base
+     * @param  array<array-key, mixed>  $mine
+     * @param  array<array-key, mixed>  $theirs
+     * @return array<array-key, mixed>
+     */
+    private static function restoreFlashed(array $merged, array $base, array $mine, array $theirs): array
+    {
+        foreach ((array) ($merged['_flash']['stamp'] ?? []) as $key => $stamp) {
+            $key = (string) $key;
+            $side = match (true) {
+                self::setAnew($base, $mine, $key) => $mine,
+                self::setAnew($base, $theirs, $key) => $theirs,
+                default => null,
+            };
+            if ($side !== null) {
+                Arr::set($merged, $key, Arr::get($side, $key));
+            }
         }
 
         return $merged;

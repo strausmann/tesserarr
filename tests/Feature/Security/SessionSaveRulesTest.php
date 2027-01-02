@@ -276,6 +276,31 @@ it('is over when the row is destroyed between its read and its write', function 
         ->and(DB::table('sessions')->where('id', $id)->exists())->toBeFalse();
 })->with([true, false]);
 
+it('keeps a message set again with the same text when another request ages the old one', function (string $key, mixed $value, bool $setAgainFirst) {
+    useSessionStorage();
+    $id = savedSession();
+    $first = loadedSession($id);
+    $first->flash($key, $value);
+    $first->save();
+
+    $again = loadedSession($id);
+    $ageing = loadedSession($id);
+    $again->flash($key, $value);
+    foreach ($setAgainFirst ? [$again, $ageing] : [$ageing, $again] as $store) {
+        $store->save();
+    }
+
+    $next = loadedSession($id);
+    expect($next->get($key))->toBe($value);
+    $next->save();
+    expect(loadedSession($id)->get($key))->toBeNull()
+        // The stamp that told the two apart goes with its message.
+        ->and(loadedSession($id)->get('_flash.stamp'))->toBeEmpty();
+})->with([
+    'a plain key' => ['status', 'saved'],
+    'a key with a dot, as the toast has' => ['inertia.flash_data', ['toast' => ['message' => 'saved']]],
+])->with([true, false]);
+
 it('keeps a replaced message expiring when another request ages the old one', function (bool $replacedFirst) {
     useSessionStorage();
     $id = savedSession();
@@ -462,6 +487,8 @@ it('notices when the framework changes a part the merge replaces', function (str
     expect(substr(hash('sha256', $source), 0, 16))->toBe($hash, "{$class}::{$method} changed");
 })->with([
     [Store::class, 'save', '2cdd24c1b99c939d'],
+    [Store::class, 'flash', '40e773890e5ed9c5'],
+    [Store::class, 'ageFlashData', 'e61039ca9bd34a22'],
     [Store::class, 'marshalErrorBag', '1e4350e65a22b7bd'],
     [Store::class, 'prepareErrorBagForSerialization', 'cd65741635273c02'],
     [Store::class, 'flush', '3ec2383c7a36f25e'],

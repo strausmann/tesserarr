@@ -22,11 +22,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let {
         row = $bindable(),
         onedit,
+        onrename,
         ontoggle,
         onaccept,
     }: {
         row: RowModel;
         onedit: (row: RowModel) => void;
+        onrename: (row: RowModel) => void;
         ontoggle: (row: RowModel) => void;
         onaccept: (row: RowModel) => void;
     } = $props();
@@ -57,7 +59,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             : t(`media_shares.plex.name.${row.nameState}`),
     );
     const id = $derived(`tr-plex-${row.id.replace(/[^a-z0-9]+/gi, '-')}`);
-    const off = $derived(locked(row.state));
+    // Only a row nobody worked on yet is switched off: one that was ticked or typed into can still be corrected or
+    // taken out, or it would block the others for good.
+    const off = $derived(locked(row.state) && !row.worked);
 </script>
 
 <div
@@ -163,7 +167,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     label={t('media_shares.name_label')}
                     bind:value={row.name}
                     error={nameError}
-                    oninput={() => onedit(row)}
+                    oninput={() => onrename(row)}
                 />
                 <Segmented
                     id="{id}-kind"

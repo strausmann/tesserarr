@@ -330,9 +330,9 @@ final class UserController extends Controller
         }
         $later = fn (AuditAction $action) => $this->entries($user)->where('action', $action->value)->where('id', '>', $rejected->id);
 
-        // Accepted by its new way, or a later link whose use switched the other ways off at once.
-        $taken = $later(AuditAction::RecoveryAccepted)->exists()
-            || ($user->recovery_pending === null && $later(AuditAction::InvitationRedeemed)->where('context->kind', InvitationKind::Recovery->value)->exists());
+        // Taken: accepted by its new way, or a later link that switched the other ways off at once (DisabledSignIns).
+        // An empty note alone says neither: it also goes when the waiting password is replaced.
+        $taken = $later(AuditAction::RecoveryAccepted)->exists();
         $reset = $later(AuditAction::FactorReset)->where('outcome', AuditOutcome::Done->value)->exists()
             && ! ($user->two_factor_confirmed_at !== null && $user->two_factor_confirmed_at <= $rejected->occurred_at)
             && ! $user->passkeys()->where('created_at', '<=', $rejected->occurred_at)->exists();

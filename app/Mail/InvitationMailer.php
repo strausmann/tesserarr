@@ -10,13 +10,18 @@ namespace App\Mail;
 use App\Audit\Actor;
 use App\Audit\AuditAction;
 use App\Audit\AuditLogger;
+use App\Audit\AuditOutcome;
+use App\Invitations\Invitation;
 use App\Invitations\InvitationKind;
 use App\Invitations\IssuedInvitation;
 use App\Models\User;
 use App\Privacy\AccountEmailPolicy;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use SensitiveParameter;
+use Throwable;
 
 /**
  * Sends the link of an invitation by mail (task 10a, pre-flight K17).
@@ -41,7 +46,22 @@ final class InvitationMailer
         private readonly AuditLogger $audit,
     ) {}
 
+    /**
+     * The invitation is committed and its link exists only in the answer of this request, so nothing that fails on the
+     * way to the queue may end the request: the caller hands out the link and says that no mail was sent.
+     */
     public function send(IssuedInvitation $issued, #[SensitiveParameter] ?string $email, ?RecipientKey $key, Actor $by): MailDelivery
+    {
+        try {
+            return $this->deliver($issued, $email, $key, $by);
+        } catch (Throwable $failed) {
+            $this->recordNotQueued($issued->invitation, $by, $failed);
+
+            return MailDelivery::QueueFailed;
+        }
+    }
+
+    private function deliver(IssuedInvitation $issued, #[SensitiveParameter] ?string $email, ?RecipientKey $key, Actor $by): MailDelivery
     {
         $invitation = $issued->invitation;
         $account = $invitation->kind === InvitationKind::Recovery ? User::query()->find($invitation->for_user_id) : null;
@@ -94,9 +114,36 @@ final class InvitationMailer
         $mail->forInvitation((int) $invitation->getKey());
         $this->outgoing->queue($email, $locale, $mail);
 
-        $delivery = $armored !== null ? MailDelivery::Encrypted : MailDelivery::Plain;
-        $this->audit->record(AuditAction::InvitationMailed, $by, $invitation, [...$context, 'encrypted' => $armored !== null]);
+        // The mail is on its way: a failure from here on must not be answered as "not sent".
+        try {
+            $this->audit->record(AuditAction::InvitationMailed, $by, $invitation, [...$context, 'encrypted' => $armored !== null]);
+        } catch (Throwable $unrecorded) {
+            Log::error('That the mail of an invitation was queued could not be written to the audit log.', [...$context, ...self::failure($unrecorded)]);
+        }
 
-        return $delivery;
+        return $armored !== null ? MailDelivery::Encrypted : MailDelivery::Plain;
+    }
+
+    /**
+     * What the log may say about a failure: its class and where it was thrown, enough to find a fault of the program.
+     * Never its message, as the one of a failed insert holds its values.
+     *
+     * @return array{error: class-string<Throwable>, file: string, line: int}
+     */
+    private static function failure(Throwable $failed): array
+    {
+        return ['error' => $failed::class, 'file' => Str::after($failed->getFile(), base_path().DIRECTORY_SEPARATOR), 'line' => $failed->getLine()];
+    }
+
+    private function recordNotQueued(Invitation $invitation, Actor $by, Throwable $failed): void
+    {
+        $context = ['invitation' => (int) $invitation->getKey(), 'kind' => $invitation->kind->value];
+        Log::error('The mail of an invitation could not be queued.', [...$context, ...self::failure($failed)]);
+        try {
+            $this->audit->record(AuditAction::InvitationMailFailed, $by, $invitation, ['invitation' => $context['invitation'], 'reason' => 'queue_failed'], AuditOutcome::Denied);
+        } catch (Throwable $unrecorded) {
+            // The queue and the audit log are tables of the same database.
+            Log::error('That the mail of an invitation was not queued could not be written to the audit log.', [...$context, ...self::failure($unrecorded)]);
+        }
     }
 }

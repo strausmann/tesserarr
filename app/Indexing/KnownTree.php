@@ -38,11 +38,11 @@ final class KnownTree
         return $tree;
     }
 
-    public function add(FolderIndexEntry $entry, int $scannedAt): void
+    public function add(FolderIndexEntry $entry, int $scannedAt, ?int $sizesAt = null): void
     {
         // sizesAt: the scan the size belongs to. A folder's own bytes are its size minus its folders' sizes,
         // which holds only when both are of the same scan.
-        $this->folders[$entry->path] = [$entry->mtime, $scannedAt, $entry->entryCount, $entry->sizeBytes, $scannedAt];
+        $this->folders[$entry->path] = [$entry->mtime, $scannedAt, $entry->entryCount, $entry->sizeBytes, $sizesAt ?? $scannedAt];
         $parent = $entry->parentPath();
         if ($parent !== null) {
             $this->children[$parent][] = $entry->name();
@@ -79,9 +79,12 @@ final class KnownTree
         $this->childSizes[$parent] = ($this->childSizes[$parent] ?? 0) - $oldSize;
         $this->children[$parent] = array_values(array_filter($this->children[$parent] ?? [], fn (string $name) => $name !== $entry->name()));
 
+        // The new sizes join the scan of the folders around them, as they are reckoned into the sizes above: the
+        // folders beside the subtree stay trusted. Only the moment the subtree was read is the new one.
+        $sizesAt = $this->folders[$parent][4] ?? $scannedAt;
         $newSize = $oldSize;
         foreach ($entries as $found) {
-            $this->add($found, $scannedAt);
+            $this->add($found, $scannedAt, $sizesAt);
             if ($found->path === $scope) {
                 $newSize = $found->sizeBytes;
             }
@@ -92,8 +95,6 @@ final class KnownTree
         while (true) {
             if (isset($this->folders[$ancestor])) {
                 $this->folders[$ancestor][3] += $delta;
-                // Their sizes now agree with the replaced subtree.
-                $this->folders[$ancestor][4] = max($this->folders[$ancestor][4], $scannedAt);
             }
             // The direct parent's child sizes were just moved by remove and add; the ones above hold the parent's size.
             if ($ancestor !== $parent) {
@@ -128,11 +129,12 @@ final class KnownTree
             // The sizes do not add up (a scan was cut off): read the folder instead of guessing.
             return null;
         }
-        // A folder of a later scan than its parent: a scan that stopped between the two left mixed generations,
-        // and a subtraction of the two can come out non-negative and still wrong. Read the folder instead.
+        // A folder of another scan than its parent, later or earlier: a scan that stopped between the two left mixed
+        // generations, and a subtraction of the two can come out non-negative and still wrong. Read the folder instead.
+        // A complete scan stamps every folder it reports with its start, so this costs nothing after one.
         $prefix = $path === '' ? '' : $path.'/';
         foreach ($names as $name) {
-            if (($this->folders[$prefix.$name][4] ?? 0) > $sizesAt) {
+            if (($this->folders[$prefix.$name][4] ?? 0) !== $sizesAt) {
                 return null;
             }
         }
