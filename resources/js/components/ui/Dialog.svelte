@@ -10,6 +10,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import X from '@lucide/svelte/icons/x';
     import type { Snippet } from 'svelte';
     import { tick } from 'svelte';
+    import Refusals from '@/components/Refusals.svelte';
     import { t } from '@/lib/i18n';
 
     /**
@@ -201,6 +202,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             {#if title}
                 <h2 id="{id}-title" class="tr-dialog-title">{title}</h2>
             {/if}
+            <Refusals scope={id} />
             <!-- Without a heading, the body starts below the close button
                  instead of running under it. -->
             <div

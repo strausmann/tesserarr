@@ -1,0 +1,263 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { showRefusal, watchRefusals } from './refusals';
+import { clearRefusals, refusals } from './refusals.svelte';
+
+type Handler = (event: CustomEvent) => void;
+
+const handlers: Record<string, Handler> = {};
+let stop: () => void;
+/** The ids of what was brought into sight. */
+let revealed: string[] = [];
+
+const router = {
+    on: (type: string, handler: Handler) => {
+        handlers[type] = handler;
+
+        return () => delete handlers[type];
+    },
+} as never;
+
+const emit = (type: string, detail: unknown) =>
+    handlers[type]?.(new CustomEvent(type, { detail }));
+
+const settle = () => vi.runAllTimersAsync();
+
+/** A visit the person starts, refused with `errors` once the page has drawn `html`. */
+async function refused(
+    errors: Record<string, unknown>,
+    after: () => void = () => {},
+    async = false,
+): Promise<void> {
+    emit('start', { visit: { id: 'v', async } });
+    after();
+    emit('error', { errors, visitId: 'v' });
+    await settle();
+}
+
+const byId = <T extends HTMLElement = HTMLElement>(id: string) =>
+    document.getElementById(id) as T;
+
+function send(id: string): void {
+    byId<HTMLFormElement>(id).dispatchEvent(
+        new Event('submit', { bubbles: true, cancelable: true }),
+    );
+}
+
+const form = (id: string, field: string, message = '') => `
+    <form id="${id}">
+        <input id="${field}" ${message ? `aria-invalid="true" aria-describedby="${field}-error"` : ''}>
+        ${message ? `<p id="${field}-error">${message}</p>` : ''}
+        <button id="${id}-go">Send</button>
+    </form>`;
+
+beforeEach(() => {
+    vi.useFakeTimers();
+    revealed = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+        revealed.push(this.id);
+    };
+    clearRefusals();
+    stop = watchRefusals(router);
+});
+
+afterEach(() => {
+    stop();
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+});
+
+describe('a refused form', () => {
+    it('gets the focus on the first refused field of the form it was sent from', async () => {
+        document.body.innerHTML =
+            form('a', 'one', 'Name taken') + form('b', 'two', 'Too short');
+        send('b');
+
+        await refused({ x: 'Too short', y: 'Name taken' });
+
+        expect(document.activeElement?.id).toBe('two');
+        expect(revealed).toContain('two');
+        expect(refusals.shown).toEqual([]);
+        expect(refusals.spoken).toEqual([]);
+    });
+
+    it('is entered again when it had the focus, so its message is read again', async () => {
+        document.body.innerHTML = form('a', 'one', 'Name taken');
+        byId('one').focus();
+        send('a');
+        let entered = 0;
+        byId('one').addEventListener('focus', () => entered++);
+
+        await refused({ name: 'Name taken' });
+
+        expect(entered).toBe(1);
+    });
+
+    it('leaves the focus of a person who went on to type in another field', async () => {
+        document.body.innerHTML =
+            form('a', 'one', 'Name taken') + '<input id="other">';
+        send('a');
+
+        await refused({ name: 'Name taken' }, () => byId('other').focus());
+
+        expect(document.activeElement?.id).toBe('other');
+        expect(refusals.spoken).toEqual(['Name taken']);
+    });
+
+    it('is not moved to by a button on the page itself', async () => {
+        document.body.innerHTML =
+            form('a', 'one', 'Name taken') +
+            '<button id="free">Remove</button>';
+        byId('free').focus();
+        byId('free').click();
+
+        await refused({ name: 'Name taken' });
+
+        expect(document.activeElement?.id).toBe('free');
+        expect(refusals.spoken).toEqual(['Name taken']);
+    });
+
+    it('is not touched by a background request', async () => {
+        document.body.innerHTML = form('a', 'one', 'Name taken');
+        send('a');
+
+        await refused({ name: 'Name taken' }, () => {}, true);
+
+        expect(document.activeElement).toBe(document.body);
+        expect(refusals.spoken).toEqual([]);
+    });
+});
+
+describe('a message', () => {
+    it('that no part of the page shows goes to the shared place, once per text', async () => {
+        document.body.innerHTML = '<button id="go">Save</button>';
+        byId('go').click();
+
+        await refused({
+            confirmation: 'Confirm first',
+            email: 'Confirm first',
+        });
+
+        expect(refusals.shown).toEqual(['Confirm first']);
+        expect(refusals.spoken).toEqual([]);
+        expect(refusals.scope).toBeNull();
+    });
+
+    it('that a new alert shows is not read out twice', async () => {
+        await refused({ role: 'Not yours' }, () => {
+            document.body.innerHTML = '<p role="alert">Not yours</p>';
+        });
+
+        expect(refusals.shown).toEqual([]);
+        expect(refusals.spoken).toEqual([]);
+    });
+
+    it('that stood in the same alert before is read out again', async () => {
+        document.body.innerHTML = '<p role="alert">Not yours</p>';
+
+        await refused({ role: 'Not yours' });
+
+        expect(refusals.spoken).toEqual(['Not yours']);
+        expect(refusals.shown).toEqual([]);
+    });
+
+    it('that the page shows without announcing it is read out and brought into sight', async () => {
+        await refused({ port: 'Wrong port' }, () => {
+            document.body.innerHTML = '<p id="line">Wrong port</p>';
+        });
+
+        expect(refusals.spoken).toEqual(['Wrong port']);
+        expect(refusals.shown).toEqual([]);
+        expect(revealed).toContain('line');
+    });
+
+    it('that the page words itself, from a code, is marked with data-refusal', async () => {
+        document.body.innerHTML =
+            '<p role="alert" data-refusal="connection_test"></p>';
+
+        await refused({ connection_test: 'unreachable' }, () => {
+            document.querySelector('p')!.textContent = 'No answer';
+        });
+
+        expect(refusals.shown).toEqual([]);
+        expect(refusals.spoken).toEqual([]);
+    });
+
+    it('in an error bag is found too, and a toasted one is left to its toast', async () => {
+        await refused({ plex: { enabled: 'Not configured' }, busy: 'Busy' });
+
+        expect(refusals.shown).toEqual(['Not configured']);
+    });
+
+    it('is taken away by the next visit', async () => {
+        await refused({ confirmation: 'Confirm first' });
+        emit('start', { visit: { id: 'w', async: false } });
+
+        expect(refusals.shown).toEqual([]);
+    });
+});
+
+describe('with a dialog open', () => {
+    const dialog = `
+        <p>Behind the dialog</p>
+        <div role="dialog" aria-modal="true" id="d">
+            <form id="a"><input id="one" aria-invalid="true" aria-describedby="e">
+            <p id="e">Name taken</p></form>
+        </div>`;
+
+    it('only what is in the dialog counts, and its own place gets the rest', async () => {
+        document.body.innerHTML = dialog;
+        send('a');
+
+        await refused({ name: 'Name taken', other: 'Behind the dialog' });
+
+        expect(document.activeElement?.id).toBe('one');
+        expect(refusals.scope).toBe('d');
+        expect(refusals.shown).toEqual(['Behind the dialog']);
+    });
+
+    it('keeps the form of the page as the origin when the confirmation dialog was answered', async () => {
+        document.body.innerHTML =
+            form('a', 'one', 'Name taken') +
+            '<div data-confirming><button id="yes">Confirm</button></div>';
+        send('a');
+        byId('yes').click();
+
+        await refused({ name: 'Name taken' });
+
+        expect(document.activeElement?.id).toBe('one');
+    });
+});
+
+describe('the page the browser loaded', () => {
+    it('shows what came with it and moves no focus', async () => {
+        document.body.innerHTML = form('a', 'one', 'Name taken');
+
+        emit('navigate', {
+            page: {
+                props: { errors: { name: 'Name taken', link: 'Gone' } },
+            },
+        });
+        await settle();
+
+        expect(document.activeElement).toBe(document.body);
+        expect(refusals.shown).toEqual(['Gone']);
+        expect(refusals.spoken).toEqual(['Name taken']);
+    });
+});
+
+describe('showRefusal, for an answer in JSON', () => {
+    it('focuses the field of the form and clears what was there', async () => {
+        document.body.innerHTML = form('a', 'one', 'Name taken');
+        refusals.shown = ['Old'];
+
+        const done = showRefusal({ name: 'Name taken' }, byId('a'));
+        await settle();
+        await done;
+
+        expect(document.activeElement?.id).toBe('one');
+        expect(refusals.shown).toEqual([]);
+    });
+});

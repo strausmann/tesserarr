@@ -1613,6 +1613,7 @@
     "redeem.password_again": "Password again",
     "redeem.username": "Username",
     "redeem.username_hint": "No email address – others can see the username. 3 to 64 characters: letters, digits, dot, hyphen. Upper and lower case count the same.",
+    "refusal.dismiss": "Close message",
     "request.address_too_long": "This address is too long. Shorten the search or filter.",
     "request.busy": "The server is busy with another change. Nothing was saved. Try again in a moment.",
     "request.failed": "The server did not answer, or answered with an error. Check your connection and try again.",

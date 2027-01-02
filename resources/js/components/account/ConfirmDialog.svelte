@@ -131,7 +131,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </script>
 
 <Dialog bind:open title={t('confirmation.title')} onclose={cancel}>
-    <div class="flex flex-col gap-4" aria-busy={loading || busy}>
+    <div
+        class="flex flex-col gap-4"
+        aria-busy={loading || busy}
+        data-confirming
+    >
         {#if pending}
             <p>{pending.label}</p>
         {/if}
