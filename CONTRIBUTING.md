@@ -585,8 +585,9 @@ One place shows it for every page and dialog, so a new form has little to do (`r
 
 - **Two languages.** Every text of the interface is a key in `lang/en.json` and `lang/de.json`, read with `t(key,
   params)` from `resources/js/lib/i18n.ts` (placeholders `:name`). Both files hold the same keys and placeholders; a
-  test fails otherwise. The server picks the language per request (`App\Http\Middleware\SetLocale`: the profile, then the
-  guest's cookie, then `Accept-Language`, then the setting `locale.default`, which is English until set) and sends it as the Inertia props `locale` and `translations`.
+  test fails otherwise. The server picks the language per request (`App\Http\Middleware\SetLocale`: the profile, then
+  the guest's cookie, then `Accept-Language`, then the setting `locale.default`, which is English until set) and sends
+  it as the Inertia props `locale` and `translations`.
 - **Collapsible sections** use `resources/js/components/ui/Collapsible.svelte` with a key from
   `App\Http\Ui\CollapsibleSection`; the server stores the state per user (`ui.collapsed`) and refuses other keys. A
   new collapsible section adds its case there.
