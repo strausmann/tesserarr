@@ -37,8 +37,7 @@ window the interface opens has `noopener`, so the strictest values break nothing
 
 ## Consequences
 
-A feature that needs `window.opener`, or another origin that loads an answer, needs a new ADR. The sentence in the
-rejected alternatives of ADR-0023 that nothing needs COOP and CORP is outdated by this record; ADR-0023 stays.
+A feature that needs `window.opener`, or another origin that loads an answer, needs a new ADR.
 
 ## Enforced by
 

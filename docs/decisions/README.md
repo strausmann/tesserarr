@@ -19,26 +19,38 @@ originals stay in the tag as the historic record.
 - **Numbering:** `NNNN-kebab-slug.md`, four digits, in sequence. A number is **never reused**, also not for a superseded
   record.
 - **Status:** `proposed`, then `accepted`, then `superseded` or `deprecated`.
-- **An accepted record is never changed, it is replaced.** When a decision changes, also only in part, a new and
-  complete record supersedes the old one. There are no amendments and no partial revisions. A `proposed` record may be
-  edited until it is accepted.
+- **A merged record is never changed, it is replaced.** This holds for every status, `proposed` too: only the status
+  lines of its header change (see below). When a decision changes, also only in part, a new and complete record
+  supersedes the old one. There are no amendments and no partial revisions. A record may be edited freely only while it
+  is new in an open pull request.
 - **A replacement that waits for acceptance** is `proposed`, has `Supersedes: none` and names the record it will replace
-  in `Supersedes on acceptance`. The old record stays as it is. Who accepts it turns that line into `Supersedes`, sets
-  `Superseded by` and the status on the old record, and updates this registry.
+  in `Supersedes on acceptance`. The old record stays as it is until then.
 - **Lineage, on both records:** `Supersedes` and `Superseded by` for a replacement (the old record becomes
-  `superseded`); `Related` for a reference without replacement. When a record is superseded, only its header changes;
-  its context and decision stay as they were. `Revises`, `Revised by` and "revised" dates in older records stay as they
-  are and are not used again.
+  `superseded`); `Related` for a reference without replacement. When a record is superseded, only its `Status` and
+  `Superseded by` lines change. `Revises`, `Revised by` and "revised" dates in older records stay as they are and are
+  not used again.
 - **Who:** the maintainer writes the records. A contributor describes the decision in the pull request (section
   "Decision" of its template).
 - **Check:** `tests/Unit/Docs/DecisionRecordsTest.php` holds the records and this registry to these rules. It keeps a
-  checksum of every accepted and superseded record in `tests/Unit/Docs/decision-record-checksums.php`; a pull request
-  that accepts a record adds its line there.
+  checksum of every record in `tests/Unit/Docs/decision-record-checksums.php`. The checksum leaves out `Status`,
+  `Superseded by` and whether a replacement still waits, so accepting or superseding a record changes no checksum. A
+  pull request that adds a record adds its line; while the record is new there, the line may change with it.
 - **Registry:** every new record, and every change of status, is entered in the table below in the same pull request.
 - **Language:** English. Code, commands and identifiers as in the code.
 - **No real data:** no names, addresses, host names or other details of a real installation, not even in examples.
 
-New record: use the template, take the next free number and add it to the table.
+New record: use the template, take the next free number, add it to the table and add its checksum (the failing test
+prints the line).
+
+## Accepting a proposed record
+
+All steps go into one pull request. The checksum file is not touched, and the `Date` line stays.
+
+1. In the record, set `Status` to `accepted`.
+2. Only for a record with `Supersedes on acceptance`: delete its line `- **Supersedes:** none` and rename
+   `Supersedes on acceptance` to `Supersedes`.
+3. In each record it replaces, set `Status` to `superseded` and `Superseded by` to a link to the new record.
+4. In the registry, set the status of the new record to `accepted` and of each replaced one to `superseded by NNNN`.
 
 ## Template
 

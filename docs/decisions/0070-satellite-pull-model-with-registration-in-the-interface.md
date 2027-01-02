@@ -24,8 +24,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    host listens for the centre.
 3. It has no access to the database or the queue of the central instance, only its own revocable token with exactly one
    permission, `satellite.execute`.
-4. It checks the paths itself before it reads: a job names one of the roots configured on that satellite, and the path
-   below it must resolve inside that root.
+4. It checks the paths itself before it reads: a job that reads a folder names one of the roots configured on that
+   satellite, and the path below it must resolve inside that root.
 5. The exchange is robust by design: a heartbeat with version, protocol and capabilities; backoff with jitter; the job
    ID as idempotency key; an unsupported protocol answered with `426`; a job type the satellite lacks fails as
    `unsupported` at once.

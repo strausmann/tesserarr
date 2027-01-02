@@ -33,8 +33,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    is the last resort when every factor is lost.
 8. Linking by a confirmed address binds only to an existing account and never creates one.
 9. A redemption is logged with the account, the identity, the method, the time and the client address. A link or code
-   that is already unusable when it is presented leaves no entry; a refusal during a reservation or a redemption is
-   logged without an account.
+   that is already unusable when it is opened leaves no entry; a refusal while a password or passkey redemption is
+   reserved or completed is logged without an account.
 
 ## Context
 
@@ -50,8 +50,9 @@ A setup where whoever arrives first becomes the owner would let anybody who reac
 ## Consequences
 
 Until it is redeemed, a link or code is the key: whoever gets it first can bind their own identity. Reading the setup
-code needs access to the container log or the command line. What a recovery invitation may do and what it ends is
-proposed in ADR-0030 and ADR-0037.
+code needs access to the container log or the command line. A redemption through OIDC, Plex or the header sign-in that
+is refused is rolled back as a whole and leaves no entry in the audit log. What a recovery invitation may do and what it
+ends is proposed in ADR-0030 and ADR-0037.
 
 ## Enforced by
 

@@ -20,7 +20,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    a milestone `rc.N`.
 2. An image is published to GHCR and Docker Hub, signed, with an SBOM and provenance.
 3. A merge into a milestone branch publishes a preview image, as long as that version is not released. A merge that
-   changes only Markdown, documentation, the website, templates or the label list publishes none.
+   changes only Markdown, documentation, the website, the issue and pull request templates or the label list publishes
+   none.
 
 ## Context
 

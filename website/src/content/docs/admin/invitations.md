@@ -75,8 +75,9 @@ recovery invitation, and may make 30 invitations a minute, the same limit as the
 
 Every invitation made, revoked or redeemed is in the audit log. A redemption names the account, the identity, the
 sign-in method, the time and the source address. A link that cannot be used (unknown, used, revoked, expired) gets the
-same answer for every reason. A link that is already unusable when it is opened leaves no entry. A refusal later, while
-it is being redeemed, is in the log with its reason, but without an account.
+same answer for every reason. A link that is already unusable when it is opened leaves no entry. A later refusal, while
+a password or passkey redemption is under way, is in the log with its reason, but without an account. A redemption
+through OIDC, Plex or the header sign-in that is refused leaves no entry.
 
 **Status:** invitations arrive with 0.1.0. The sign-in methods that redeem them (password and passkey, OIDC, Plex, the
 header of a forward-auth proxy) are switched on one by one in the same release.
