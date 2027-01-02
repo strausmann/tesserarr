@@ -11,9 +11,12 @@ use App\Models\User;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
 use Closure;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\Crypt;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -57,15 +60,15 @@ final class SetLocale
 
     /**
      * For an answer made before this middleware ran (a 419, a route that does not exist, the maintenance page): the
-     * language of the guest's cookie, where it is decrypted already, or of the browser. No account and no setting is
-     * read, so it also works when the database is what failed.
+     * language of the guest's cookie, else of the browser. No account and no setting is read, so it also works when the
+     * database is what failed. The API of other programs (tokens and satellites) is left in English.
      */
     public static function chooseForRefusal(Request $request): void
     {
-        if ($request->attributes->has(self::CHOSEN)) {
+        if ($request->attributes->has(self::CHOSEN) || ($request->is('api/*') && ! $request->is('api/v1/app/*'))) {
             return;
         }
-        $language = self::ofRequest($request);
+        $language = self::ofSealedCookie($request) ?? self::ofRequest($request);
         if ($language !== null) {
             App::setLocale($language);
         }
@@ -92,6 +95,25 @@ final class SetLocale
         $default = app(SettingsRegistry::class)->value(SettingKey::DefaultLocale);
 
         return in_array($default, self::SUPPORTED, true) ? (string) $default : self::SUPPORTED[0];
+    }
+
+    /**
+     * The guest's cookie as the browser sent it, where EncryptCookies has not opened it (no route, no such method). One
+     * that does not open, or was sealed for another name, says nothing.
+     */
+    private static function ofSealedCookie(Request $request): ?string
+    {
+        $sealed = $request->cookies->get(self::COOKIE);
+        if (! is_string($sealed) || in_array($sealed, self::SUPPORTED, true)) {
+            return null;
+        }
+        try {
+            $value = CookieValuePrefix::validate(self::COOKIE, (string) Crypt::decrypt($sealed, false), Crypt::getAllKeys());
+        } catch (DecryptException) {
+            return null;
+        }
+
+        return in_array($value, self::SUPPORTED, true) ? $value : null;
     }
 
     /** What the request itself says: the guest's cookie, else Accept-Language. */

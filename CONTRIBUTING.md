@@ -559,7 +559,8 @@ input:
 ### Web UI: refusals
 
 A refusal of the server is seen without scrolling, read by a screen reader and worded in the reader's language: the
-account's once `SetLocale` has run, the guest's cookie or the browser's where the answer is made before that.
+account's once `SetLocale` has run, the guest's cookie or else the browser's where the answer is made before that.
+The token API and the satellites answer other programs and stay in English.
 One place shows it for every page and dialog, so a new form has little to do (`resources/js/lib/refusals.ts`,
 `resources/js/components/Refusals.svelte`):
 
@@ -587,7 +588,8 @@ One place shows it for every page and dialog, so a new form has little to do (`r
 - The message comes translated from the server: `__()` with a key that has a German text
   (`tests/Feature/GermanRefusalsTest.php`). `SetLocale` runs right after the session, before the sign-in check, the rate
   limit and the confirmation check. What refuses earlier (the global checks, the session limits, another site's
-  request without a session) has no account to ask and takes the browser's language.
+  request without a session, an unknown address or method) does not read the account: it takes the language of the
+  guest's cookie, else the browser's.
 - A full status page (`resources/views/errors/`) says in a sentence what to do, from the keys `error_page.<code>.title`
   and `.message`; a code without its own uses `4xx` or `5xx`.
 

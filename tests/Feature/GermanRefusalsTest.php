@@ -5,13 +5,20 @@
 
 declare(strict_types=1);
 
+use App\Authorization\AuthorizationDecision;
 use App\Http\Requests\Admin\ConnectMailSecretRequest;
 use App\Http\Requests\Api\IssueTokenRequest;
 use App\Mfa\SecurityAction;
 use App\Models\User;
 use App\Settings\SettingKey;
+use Illuminate\Auth\Access\Response as Access;
+use Illuminate\Cookie\CookieValuePrefix;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
@@ -171,4 +178,84 @@ it('has a German text for every key the application words its answers with', fun
     $missing = array_filter($keys, fn (string $file, string $key) => ! Lang::has($key, 'de', false), ARRAY_FILTER_USE_BOTH);
 
     expect($missing)->toBe([]);
+});
+
+it('says in a sentence that a permission is missing, on the pages that ask for one', function (string $address) {
+    $page = (string) $this->actingAs(german())->withHeaders(askingForEnglish())->get($address)
+        ->assertForbidden()->getContent();
+
+    expect($page)->toContain(e(__('error_page.403.message', [], 'de')))
+        ->not->toContain(AuthorizationDecision::OWNER_LACKS_PERMISSION);
+})->with(['/users', '/roles', '/settings/general', '/settings/mail', '/admin/selftest', '/docs/api/openapi.json']);
+
+it('puts no reason code of the authorization on a status page', function (string $code) {
+    Gate::define('probe', fn () => Access::deny($code));
+    Route::get('_probe/gate', fn () => 'in')->middleware(['web', 'can:probe']);
+
+    $page = (string) $this->actingAs(german())->get('_probe/gate')->assertForbidden()->getContent();
+
+    expect($page)->toContain(e(__('error_page.403.message', [], 'de')))->not->toContain($code);
+})->with(array_values(array_diff((new ReflectionClass(AuthorizationDecision::class))->getConstants(), [AuthorizationDecision::OK])));
+
+/** The cookie as a browser sends it: sealed. */
+function sealedLanguage(string $language): string
+{
+    return Crypt::encrypt(CookieValuePrefix::create('tesserarr_locale', Crypt::getKey()).$language, false);
+}
+
+it('takes the chosen language of the cookie where nothing has opened it yet', function (string $method, string $address, int $code) {
+    $this->call($method, $address, cookies: ['tesserarr_locale' => sealedLanguage('de')], server: ['HTTP_ACCEPT_LANGUAGE' => 'en'])
+        ->assertStatus($code)->assertSee(__("error_page.$code.message", [], 'de'));
+})->with([
+    'an unknown address' => ['GET', '_probe/nowhere', 404],
+    'a method the address does not take' => ['DELETE', 'login', 405],
+]);
+
+it('falls back to the browser for a cookie that does not open', function (string $cookie) {
+    $this->call('GET', '_probe/nowhere', cookies: ['tesserarr_locale' => $cookie], server: ['HTTP_ACCEPT_LANGUAGE' => 'de'])
+        ->assertNotFound()->assertSee(__('error_page.404.message', [], 'de'));
+})->with([
+    'not sealed' => ['fr'],
+    'tampered with' => [fn () => substr(sealedLanguage('en'), 0, -6).'AAAAAA'],
+    'sealed for another cookie' => [fn () => Crypt::encrypt(CookieValuePrefix::create('other', Crypt::getKey()).'en', false)],
+    'sealed, but no language of ours' => [fn () => sealedLanguage('fr')],
+]);
+
+it('answers other programs in English, whatever the request asks for', function (string $address, string $code, string $key) {
+    Route::get($address, fn () => throw new QueryException('pgsql', 'select 1', [], new class($code) extends PDOException
+    {
+        public function __construct(string $state)
+        {
+            parent::__construct('probe');
+            $this->code = $state;
+        }
+    }));
+
+    $this->get($address, ['Accept-Language' => 'de'])->assertStatus(503)->assertJsonPath('message', __($key, [], 'en'));
+})->with([
+    'the token API, a lock' => ['api/v1/_probe', '55P03', 'request.busy'],
+    'the token API, the time limit' => ['api/v1/_probe', '57014', 'request.too_slow'],
+    'a satellite, a lock' => ['api/v1/satellite/_probe', '55P03', 'request.busy'],
+    'a satellite, the time limit' => ['api/v1/satellite/_probe', '57014', 'request.too_slow'],
+]);
+
+it('words a refused input of another program in English', function (string $address) {
+    Route::post($address, fn (Request $request) => $request->validate(['name' => 'required']));
+
+    $this->postJson($address, [], ['Accept-Language' => 'de'])->assertUnprocessable()
+        ->assertJsonPath('errors.name.0', __('validation.required', ['attribute' => 'name'], 'en'));
+})->with(['api/v1/_probe', 'api/v1/satellite/_probe']);
+
+it('still words the API of the interface in the language asked for', function () {
+    Route::get('api/v1/app/_probe', fn () => throw new QueryException('pgsql', 'select 1', [], new class extends PDOException
+    {
+        public function __construct()
+        {
+            parent::__construct('probe');
+            $this->code = '55P03';
+        }
+    }));
+
+    $this->get('api/v1/app/_probe', ['Accept-Language' => 'de'])->assertStatus(503)
+        ->assertJsonPath('message', __('request.busy', [], 'de'));
 });
