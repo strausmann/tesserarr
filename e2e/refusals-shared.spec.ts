@@ -74,4 +74,59 @@ for (const viewport of [
         await expect(message).toBeInViewport({ ratio: 1 });
         await expect(page.locator('.tr-refusals[data-open]')).toHaveCount(0);
     });
-}
+
+    // The two cases below tell the browser the confirmation is there; the server has none and refuses. Neither page
+    // shows that message itself.
+    const required =
+        'Bestätige diese Änderung zuerst mit einem Passkey oder einem Code aus der Authenticator-App.';
+
+    test(`a form refused for want of a confirmation says so in the shared place ${at}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize(viewport);
+        await page.goto('/_testing/login/friend');
+        await page.route('**/confirmation/change_password', (route) =>
+            route.fulfill({ json: { confirmed: true, kinds: [] } }),
+        );
+        await page.goto('/settings/security');
+        await page.locator('#current_password').fill('whatever it is');
+        await page.locator('#password').fill('a new password of some length');
+        await page
+            .locator('#password_confirmation')
+            .fill('a new password of some length');
+
+        await page.locator('[data-test="update-password-button"]').click();
+
+        const place = page.locator('.tr-refusals[data-open]');
+        await expect(place.getByRole('alert')).toHaveText(required);
+        await expect(place).toBeInViewport({ ratio: 1 });
+        await expect(page.getByText(required)).toHaveCount(1);
+        await place.getByRole('button', { name: 'Meldung schließen' }).click();
+        await expect(page.getByText(required)).toHaveCount(0);
+    });
+
+    test(`a refused button without a form says so in the shared place ${at}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize(viewport);
+        await page.goto('/_testing/login/operator');
+        await page.route('**/confirmation/mail_settings', (route) =>
+            route.fulfill({ json: { confirmed: true, kinds: [] } }),
+        );
+        await page.goto('/settings/mail');
+        const section = page.locator('section[aria-labelledby="h-policy"]');
+        await section.getByRole('checkbox').check();
+        const save = section.getByRole('button', { name: 'Speichern' });
+
+        await save.click();
+
+        const place = page.locator('.tr-refusals[data-open]');
+        await expect(place.getByRole('alert')).toHaveText(required);
+        await expect(place).toBeInViewport({ ratio: 1 });
+        await expect(page.getByText(required)).toHaveCount(1);
+        // No field was refused: the focus was not taken anywhere.
+        await expect(page.locator('[aria-invalid="true"]')).toHaveCount(0);
+        expect(
+            await page.evaluate(() => document.activeElement?.tagName),
+        ).not.toBe('INPUT');
+    });

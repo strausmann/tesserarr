@@ -119,6 +119,16 @@ describe('a refused form', () => {
         expect(refusals.spoken).toEqual(['Name taken']);
     });
 
+    it('reads the message out when the refused field cannot take the focus', async () => {
+        document.body.innerHTML = form('a', 'one', 'Name taken');
+        byId<HTMLInputElement>('one').disabled = true;
+        send('a');
+
+        await refused({ name: 'Name taken' });
+
+        expect(refusals.spoken).toEqual(['Name taken']);
+    });
+
     it('is not touched by a background request', async () => {
         document.body.innerHTML = form('a', 'one', 'Name taken');
         send('a');

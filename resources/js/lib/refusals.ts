@@ -136,13 +136,16 @@ function focusable(field: HTMLElement): HTMLElement {
               field);
 }
 
-function focus(field: HTMLElement): void {
+/** Whether the field took the focus: a disabled one does not, and its message is then read out from here. */
+function focus(field: HTMLElement): boolean {
     const target = focusable(field);
     // A field that has the focus already reads its message again only when it is entered again.
     if (document.activeElement === target) {
         target.blur();
     }
     target.focus({ preventScroll: true });
+
+    return document.activeElement === target;
 }
 
 /** Whether moving the focus would take a person away from a field they went on to type in. */
@@ -196,10 +199,13 @@ function present(
         mine[0] ??
         invalid.find((one) => from?.contains(one)) ??
         null;
-    const moved = !!origin && !!field && !typingElsewhere(from ?? root);
-    if (moved) {
+    const moved =
+        !!origin &&
+        !!field &&
+        !typingElsewhere(from ?? root) &&
         focus(field);
-        reveal(field, 'center');
+    if (moved) {
+        reveal(field!, 'center');
     }
 
     const shown: string[] = [];
@@ -231,7 +237,7 @@ function present(
     if (moved) {
         const own = [...found.values()]
             .flat()
-            .find((element) => describes(field, [element]));
+            .find((element) => describes(field!, [element]));
         if (own) {
             reveal(own, 'nearest');
         }
