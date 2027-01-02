@@ -81,3 +81,21 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0046](0046-php-gets-only-complete-requests.md) | PHP gets only complete requests and does not wait for slow readers | proposed | 2027-01-01 |
 | [0047](0047-what-one-visitor-or-account-makes-the-server-keep.md) | What one visitor or account can make the server keep is bounded | proposed | 2027-01-01 |
 | [0048](0048-sign-in-providers-hold-only-a-part-of-the-threads.md) | Requests to sign-in providers hold only a part of the PHP threads | proposed | 2027-01-01 |
+| [0049](0049-agpl-with-a-cla-and-an-mit-jmap-package.md) | AGPL-3.0-or-later with a CLA; the JMAP client package stays MIT | accepted | 2026-11-24 |
+| [0050](0050-the-repository-is-public.md) | The repository is public before the first release | accepted | 2026-11-27 |
+| [0051](0051-postgresql-18-is-the-only-database.md) | PostgreSQL 18 is the only supported database | accepted | 2026-11-25 |
+| [0052](0052-migrations-run-in-their-own-step-after-a-backup.md) | Migrations run in their own step, after a backup, and only go forward | accepted | 2026-11-24 |
+| [0053](0053-e-mail-addresses-are-encrypted-and-kept-out-of-logs.md) | E-mail addresses are stored encrypted and kept out of the logs | accepted | 2026-11-24 |
+| [0054](0054-mail-over-smtp-or-jmap-with-optional-pgp.md) | Mail goes over SMTP or JMAP, and PGP is optional for each recipient | accepted | 2026-11-24 |
+| [0055](0055-grants-by-folder-checked-in-one-place.md) | Grants name a folder at any depth and are checked in one place | proposed | 2026-11-24 |
+| [0056](0056-the-catalogue-reads-a-folder-index.md) | The catalogue reads a folder index, never the whole tree | accepted | 2026-11-24 |
+| [0057](0057-live-updates-over-private-channels-with-polling.md) | The interface updates live over private channels and falls back to polling | accepted | 2026-11-24 |
+| [0058](0058-auto-link-by-verified-address-is-limited.md) | Linking a provider identity by verified address is off by default and limited | accepted | 2026-11-24 |
+| [0059](0059-private-provider-hosts-only-from-the-environment.md) | Private provider hosts come from the environment, and a used provider keeps its identity fields | accepted | 2026-12-08 |
+| [0060](0060-a-sign-in-limit-per-account-that-stays-invisible.md) | The password limit of an account stays invisible, and its holder is told | accepted | 2026-12-01 |
+| [0061](0061-the-release-check-is-opt-in.md) | Asking GitHub for a newer release is off until the operator turns it on | accepted | 2026-11-26 |
+| [0062](0062-settings-live-in-the-interface-the-environment-overrides.md) | Settings are kept in the interface; the environment overrides only in an emergency | accepted | 2026-11-24 |
+| [0063](0063-releases-come-from-main-as-signed-images.md) | Releases come from main as signed images; milestones give previews | accepted | 2026-11-26 |
+| [0064](0064-renovate-keeps-dependencies-current.md) | Renovate keeps dependencies current, and the image is rebuilt weekly | accepted | 2026-11-25 |
+| [0065](0065-code-is-written-for-worker-mode-from-the-start.md) | Code is written for worker mode before worker mode arrives | accepted | 2026-11-25 |
+| [0066](0066-semgrep-is-the-security-analysis-of-php.md) | Semgrep is the security analysis of the PHP code | proposed | 2026-11-24 |
