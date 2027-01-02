@@ -12,6 +12,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import Segmented from '@/components/ui/Segmented.svelte';
     import { copyText } from '@/lib/clipboard';
     import { locale, t } from '@/lib/i18n';
+    import { showRefusal } from '@/lib/refusals';
     import type { InvitationRow } from '@/lib/invitations';
     import {
         daysLeft,
@@ -123,6 +124,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         creating = true;
     }
 
+    let createForm = $state<HTMLFormElement>();
+
     async function create(): Promise<void> {
         sending = true;
         const result = await issueInvitation(
@@ -151,6 +154,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             result.reason === 'validation'
                 ? result.errors
                 : { form: t(`invitations.error.${result.reason}`) };
+        void showRefusal(createErrors, createForm ?? null);
     }
 
     async function copyLink(): Promise<void> {
@@ -277,6 +281,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 >
     <form
         id="invitation-form"
+        bind:this={createForm}
         class="flex flex-col gap-4"
         onsubmit={(event) => {
             event.preventDefault();

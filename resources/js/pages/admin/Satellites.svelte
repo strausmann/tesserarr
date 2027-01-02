@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { ensureConfirmed } from '@/lib/confirmation.svelte';
     import { copyText } from '@/lib/clipboard';
     import { locale, t } from '@/lib/i18n';
+    import { showRefusal } from '@/lib/refusals';
     import { reloadSoon, useLive } from '@/lib/live.svelte';
     import type { SatelliteRow } from '@/lib/satellites';
     import {
@@ -137,6 +138,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let newName = $state('');
     let registerError = $state<string | null>(null);
     let fieldError = $state<string | null>(null);
+    let registerForm = $state<HTMLFormElement>();
     let busy = $state(false);
     let issued = $state<{ satellite: SatelliteRow; plainText: string } | null>(
         null,
@@ -176,6 +178,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         }
         if (result.reason === 'validation') {
             fieldError = result.errors.name ?? t('satellites.register_failed');
+            void showRefusal({ name: fieldError }, registerForm ?? null);
         } else if (result.reason !== 'throttled') {
             // The rate limit has its toast (lib/throttled.ts): no fault of its own to report.
             registerError = t(
@@ -183,6 +186,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     ? 'tokens.signed_out'
                     : 'satellites.register_failed',
             );
+            void showRefusal({ form: registerError }, registerForm ?? null);
         }
     }
 
@@ -523,6 +527,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <Dialog bind:open={registering} title={t('satellites.register')}>
     <form
         id="tr-satellite-register"
+        bind:this={registerForm}
         class="flex flex-col gap-3"
         onsubmit={(e) => {
             e.preventDefault();

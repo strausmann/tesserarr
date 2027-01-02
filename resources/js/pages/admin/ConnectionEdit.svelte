@@ -512,10 +512,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 options={runOptions}
                 bind:value={where}
                 disabled={!can_manage}
+                error={errors.via_satellite_id ?? null}
             />
-            {#if errors.via_satellite_id}
-                <p class="tr-error" role="alert">{errors.via_satellite_id}</p>
-            {/if}
         {/if}
 
         {#if viaSatellite}

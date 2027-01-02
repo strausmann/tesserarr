@@ -153,13 +153,18 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             <label class="tr-check">
                 <input
                     type="checkbox"
-                    aria-describedby="second-factor-notice"
+                    aria-describedby="second-factor-notice{errors.second_factor_acknowledged
+                        ? ' second-factor-error'
+                        : ''}"
+                    aria-invalid={
+                        errors.second_factor_acknowledged ? 'true' : undefined
+                    }
                     bind:checked={acknowledged}
                 />
                 <span>{t('invitations.redeem.second_factor_ack')}</span>
             </label>
             {#if errors.second_factor_acknowledged}
-                <p class="tr-error" role="alert">
+                <p id="second-factor-error" class="tr-error">
                     {errors.second_factor_acknowledged}
                 </p>
             {/if}

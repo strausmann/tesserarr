@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { expect, test } from './support/test';
+
+// What the shared place (resources/js/lib/refusals.ts) does with a refusal, once per kind: a page, a dialog, an action
+// without a form, a confirmation that is missing. The server refuses for real.
+
+test.use({ locale: 'de-DE' });
+
+for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 360, height: 780 },
+    { width: 360, height: 360 },
+]) {
+    const at = `at ${viewport.width}×${viewport.height}`;
+
+    test(`a refused sign-in focuses its field, which carries the message ${at}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize(viewport);
+        await page.goto('/login');
+
+        const login = page.locator('input[name="login"]');
+        // On a phone the form is folded behind a button.
+        const unfold = page.getByRole('button', {
+            name: 'Mit Benutzername anmelden',
+        });
+        if (viewport.width < 640) {
+            await unfold.click();
+        }
+        await login.fill('nobody');
+        await page.locator('input[name="password"]').fill('not the password');
+        const answered = page.waitForResponse(
+            (response) =>
+                response.request().method() === 'GET' &&
+                response.url().endsWith('/login'),
+        );
+        await page.locator('[data-test="login-button"]').click();
+        await answered;
+
+        await expect(login).toHaveAttribute('aria-invalid', 'true');
+        await expect(login).toBeFocused();
+        await expect(login).toBeInViewport({ ratio: 1 });
+        const described = await login.getAttribute('aria-describedby');
+        const message = page.locator(`#${described!.split(' ').at(-1)}`);
+        await expect(message).not.toBeEmpty();
+        await expect(message).toBeInViewport({ ratio: 1 });
+        // The field says it: the shared place adds nothing.
+        await expect(page.locator('.tr-refusals[data-open]')).toHaveCount(0);
+        await expect(
+            page.locator('.tr-refusals .sr-only').filter({ hasText: /\S/ }),
+        ).toHaveCount(0);
+    });
+
+    test(`a refused role name focuses the field of its dialog ${at}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize(viewport);
+        await page.goto('/_testing/login/operator');
+        await page.goto('/roles');
+        await page.getByRole('button', { name: 'Rolle anlegen' }).click();
+        const dialog = page.getByRole('dialog');
+        const name = dialog.locator('input');
+        // A name that is taken; the button in the footer is not part of the form.
+        await name.fill('operator');
+        await dialog.getByRole('button', { name: 'Rolle anlegen' }).click();
+
+        await expect(name).toHaveAttribute('aria-invalid', 'true');
+        await expect(name).toBeFocused();
+        await expect(name).toBeInViewport({ ratio: 1 });
+        const described = await name.getAttribute('aria-describedby');
+        const message = dialog.locator(`#${described!.split(' ').at(-1)}`);
+        await expect(message).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('.tr-refusals[data-open]')).toHaveCount(0);
+    });
+}

@@ -53,8 +53,19 @@
                         class="mt-1 block w-full"
                         autocomplete="current-password"
                         placeholder={t('preferences.current_password')}
+                        aria-invalid={
+                            errors.current_password ? 'true' : undefined
+                        }
+                        aria-describedby={
+                            errors.current_password
+                                ? 'current-password-error'
+                                : undefined
+                        }
                     />
-                    <InputError message={errors.current_password} />
+                    <InputError
+                        id="current-password-error"
+                        message={errors.current_password}
+                    />
                 </div>
             {/if}
 
@@ -67,8 +78,12 @@
                     autocomplete="new-password"
                     placeholder={t('preferences.new_password')}
                     passwordrules={passwordRules}
+                    aria-invalid={errors.password ? 'true' : undefined}
+                    aria-describedby={
+                        errors.password ? 'password-error' : undefined
+                    }
                 />
-                <InputError message={errors.password} />
+                <InputError id="password-error" message={errors.password} />
             </div>
 
             <div class="grid gap-2">
@@ -82,8 +97,19 @@
                     autocomplete="new-password"
                     placeholder={t('preferences.confirm_password')}
                     passwordrules={passwordRules}
+                    aria-invalid={
+                        errors.password_confirmation ? 'true' : undefined
+                    }
+                    aria-describedby={
+                        errors.password_confirmation
+                            ? 'password-confirmation-error'
+                            : undefined
+                    }
                 />
-                <InputError message={errors.password_confirmation} />
+                <InputError
+                    id="password-confirmation-error"
+                    message={errors.password_confirmation}
+                />
             </div>
 
             <div class="flex items-center gap-4">

@@ -172,10 +172,16 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         timer = null;
         if (pending?.step !== 'device' || pending.device === null) return;
         timer = setTimeout(() => {
+            // In the background (async): nobody sent it, so a refusal of it moves no focus (lib/refusals.ts).
             router.post(
                 '/settings/mail/device/poll',
                 {},
-                { preserveScroll: true, onFinish: () => schedulePoll() },
+                {
+                    async: true,
+                    showProgress: false,
+                    preserveScroll: true,
+                    onFinish: () => schedulePoll(),
+                },
             );
         }, pollDelay(pending.device));
     }
@@ -729,6 +735,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             options={policies}
             bind:value={withoutKey}
             hint={t(`mail_settings.policy.hint.${withoutKey}`)}
+            error={errors.without_key ?? null}
         />
         <label class="tr-check">
             <input type="checkbox" bind:checked={allowPrivate} />
@@ -737,9 +744,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         <p class="tr-field-hint">
             {t('mail_settings.policy.private_hosts_hint')}
         </p>
-        {#if errors.without_key}
-            <p class="tr-field-error">{errors.without_key}</p>
-        {/if}
         <button
             type="button"
             class="tr-button self-start"

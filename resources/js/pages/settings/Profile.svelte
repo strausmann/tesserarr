@@ -54,9 +54,17 @@
                     autocomplete="username"
                     autocapitalize="none"
                     spellcheck={false}
+                    aria-invalid={errors.username ? 'true' : undefined}
+                    aria-describedby={
+                        errors.username ? 'username-error' : undefined
+                    }
                 />
                 <p class="text-sm text-ink-2">{t('profile.username.hint')}</p>
-                <InputError class="mt-2" message={errors.username} />
+                <InputError
+                    id="username-error"
+                    class="mt-2"
+                    message={errors.username}
+                />
             </div>
 
             <div class="grid gap-2">
@@ -67,8 +75,16 @@
                     class="mt-1 block w-full"
                     bind:value={displayName}
                     autocomplete="name"
+                    aria-invalid={errors.display_name ? 'true' : undefined}
+                    aria-describedby={
+                        errors.display_name ? 'display-name-error' : undefined
+                    }
                 />
-                <InputError class="mt-2" message={errors.display_name} />
+                <InputError
+                    id="display-name-error"
+                    class="mt-2"
+                    message={errors.display_name}
+                />
             </div>
 
             <div class="flex items-center gap-4">

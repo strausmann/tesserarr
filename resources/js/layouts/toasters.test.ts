@@ -60,6 +60,10 @@ const layoutSources = import.meta.glob<string>(
     '/resources/js/layouts/**/*.svelte',
     { query: '?raw', import: 'default', eager: true },
 );
+const components = import.meta.glob<string>(
+    '/resources/js/{components,pages}/**/*.svelte',
+    { query: '?raw', import: 'default', eager: true },
+);
 const appSource =
     Object.values(
         import.meta.glob<string>('/resources/js/app.ts', {
@@ -138,6 +142,49 @@ describe('every layout the app hands out', () => {
         );
 
         expect(without).toEqual([]);
+    });
+});
+
+// The same for refusals (lib/refusals.ts): what no page shows itself goes to the shared place, which therefore has
+// to be in every layout and in every dialog, and the router has to be watched. A JSON answer does not pass the router:
+// a component that takes the errors of one hands them over itself.
+describe('the place for refusals', () => {
+    it('is in every layout the app hands out, or in what it builds on', () => {
+        const without = layoutsOfTheApp().filter(
+            (chain) =>
+                !chain
+                    .flatMap((path) => withWhatItBuildsOn(path))
+                    .some((part) =>
+                        /<Refusals\s*\/>/.test(layoutSources[part] ?? ''),
+                    ),
+        );
+
+        expect(without).toEqual([]);
+    });
+
+    it('is told of every visit (app.ts)', () => {
+        expect(appSource).toContain('watchRefusals(router)');
+    });
+
+    it('is in the one dialog of the interface', () => {
+        const modal = Object.entries(components)
+            .filter(([, source]) => source.includes('aria-modal'))
+            .map(([path]) => path);
+
+        expect(modal).toEqual(['/resources/js/components/ui/Dialog.svelte']);
+        expect(components[modal[0]!]).toContain('<Refusals scope={id} />');
+    });
+
+    it('is given the errors of every JSON answer', () => {
+        const silent = Object.entries(components)
+            .filter(
+                ([, source]) =>
+                    source.includes('result.errors') &&
+                    !source.includes('showRefusal('),
+            )
+            .map(([path]) => path);
+
+        expect(silent).toEqual([]);
     });
 });
 
