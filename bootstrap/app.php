@@ -46,6 +46,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Inertia\Inertia;
 use Webauthn\Exception\WebauthnException;
 
@@ -108,6 +109,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // The limit of a route admits a held body (IncomingRequest): behind the sign-in, the throttle and the permission
         // check of the route (ADR-0044).
         $middleware->appendToPriorityList(Authorize::class, LimitRequestBody::class);
+
+        // The language is chosen as soon as the session is there, before anything that words a refusal: the sign-in
+        // check, the rate limit and the confirmation check would otherwise answer in the default language.
+        $middleware->appendToPriorityList(ShareErrorsFromSession::class, SetLocale::class);
 
         $middleware->alias([
             // The framework's throttle, keyed by an HMAC of the address for a guest (ADR-0024, point 4).
