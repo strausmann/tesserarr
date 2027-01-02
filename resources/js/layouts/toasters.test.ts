@@ -186,6 +186,19 @@ describe('the place for refusals', () => {
 
         expect(silent).toEqual([]);
     });
+
+    // The shared place knows a message by its words: a page that words a code itself must mark where it does.
+    it('is told where a page words a refusal code itself', () => {
+        const unmarked = Object.entries(components)
+            .filter(
+                ([, source]) =>
+                    source.includes('.${errors.') &&
+                    !source.includes('data-refusal='),
+            )
+            .map(([path]) => path);
+
+        expect(unmarked).toEqual([]);
+    });
 });
 
 describe('the layouts without the app frame', () => {

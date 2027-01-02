@@ -658,7 +658,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         {/if}
 
         {#if errors.connection_test}
-            <div class="tr-panel-note" role="alert">
+            <div
+                class="tr-panel-note"
+                role="alert"
+                data-refusal="connection_test"
+            >
                 <p class="tr-error">
                     {t('connections.save_blocked')}
                     {t(`connections.error.${errors.connection_test}`)}
