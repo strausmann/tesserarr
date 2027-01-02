@@ -18,7 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 2. With migrations pending, it writes a `pg_dump` backup first and migrates nothing when the backup fails. It keeps the
    newest backups, five by default.
 3. Migrations only go forward. The way back is to restore the backup and start the previous image.
-4. A release first adds what the new code needs and removes what the old code used only in a later release.
+4. A release first adds what the new code needs and leaves what the previous release uses. Dropping or renaming a
+   column or table, or tightening a constraint, comes in the next minor release at the earliest.
 
 ## Context
 
@@ -30,7 +31,7 @@ None recorded.
 
 ## Consequences
 
-An upgrade with migrations takes room for a dump. A column or table that became unused stays for one release longer.
+An upgrade with migrations takes room for a dump. A column or table that became unused stays until a later minor release.
 
 ## Enforced by
 

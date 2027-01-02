@@ -18,7 +18,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 2. Minor and major versions are collected on a `milestone/` branch and enter `main` with one merge commit; fixes go to
    `main` at any time.
 3. An image is published to GHCR and Docker Hub and signed with cosign.
-4. Every merge into a milestone branch publishes a preview image.
+4. A merge into a milestone branch that changes what is in the image publishes a preview image, as long as that
+   version is not released. Changes to documentation and the website alone publish none.
 
 ## Context
 
