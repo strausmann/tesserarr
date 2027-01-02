@@ -212,9 +212,10 @@ it('binds a recovery invitation to the existing user and keeps grants and audit 
         ->and(User::query()->count())->toBe(2)
         ->and($sam->fresh()?->getRoleNames()->all())->toBe(['helpers'])
         ->and($sam->identities()->pluck('subject')->sort()->values()->all())->toBe(['new-device', 'old'])
-        // Issued, redeemed, the older way switched off, and two notices that could not go out: the account has no
-        // confirmed address, neither for the link (ADR-0030) nor for its use (ADR-0037).
-        ->and(AuditEntry::query()->count())->toBe($history + 5)
+        // Issued, redeemed, the older way switched off, the recovery taken at once, and two notices that could not go
+        // out: the account has no confirmed address, neither for the link (ADR-0030) nor for its use (ADR-0037).
+        ->and(AuditEntry::query()->count())->toBe($history + 6)
+        ->and(AuditEntry::query()->where('action', AuditAction::RecoveryAccepted->value)->sole()->context)->toBe(['way' => 'identity'])
         ->and(AuditEntry::query()->where('action', AuditAction::AccountMailFailed->value)->orderBy('id')->get()->map->context->all())->toBe([
             ['kind' => 'recovery_link_issued', 'reason' => 'no_address'],
             ['kind' => 'recovery_used', 'reason' => 'no_address'],
