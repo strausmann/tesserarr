@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 use App\Mfa\SecurityAction;
 use App\Models\User;
+use App\Settings\SettingKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Lang;
 
@@ -74,6 +75,28 @@ it('words the limit on guesses in the language of the account', function () {
 
     $guess()->assertSessionHasErrors(['current_password' => __('Too Many Attempts.', [], 'de')]);
     expect(__('Too Many Attempts.', [], 'de'))->not->toBe('Too Many Attempts.');
+});
+
+it('has a German name for every field a rule can refuse', function () {
+    $fields = [];
+    foreach (SettingKey::cases() as $key) {
+        $fields[$key->field()] = 'app/Settings/SettingKey.php';
+    }
+    // Rules as they are written in this application: 'field' => ['required', …]. Other spellings are not seen.
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(app_path('Http'), FilesystemIterator::SKIP_DOTS));
+    foreach ($files as $file) {
+        $start = '(?:\[\s*(?:\'(?:required|nullable|sometimes|present|string|integer|boolean|array)(?:[:|][^\']*)?\'\s*[,\]]|Rule::|new [A-Z])|(?:\$\w+\s*\?\s*)?\$this->\w*[Rr]ules\()';
+        preg_match_all('/\'([a-z][a-z0-9_.*]*)\'\s*=>\s*'.$start.'/', (string) file_get_contents($file->getPathname()), $found);
+        foreach ($found[1] as $field) {
+            $fields[$field] = str_replace(base_path().'/', '', $file->getPathname());
+        }
+    }
+    expect($fields)->toHaveKeys(['current_password', 'time_zone', 'code']);
+
+    // The lines as they stand: dots in a key are part of the name, not a path.
+    $named = Lang::get('validation.attributes', [], 'de', false);
+
+    expect(array_diff_key($fields, $named))->toBe([]);
 });
 
 it('has a German text for every key the application words its answers with', function () {
