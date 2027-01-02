@@ -22,11 +22,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let {
         row = $bindable(),
         onedit,
+        onrename,
         ontoggle,
         onaccept,
     }: {
         row: RowModel;
         onedit: (row: RowModel) => void;
+        onrename: (row: RowModel) => void;
         ontoggle: (row: RowModel) => void;
         onaccept: (row: RowModel) => void;
     } = $props();
@@ -165,7 +167,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     label={t('media_shares.name_label')}
                     bind:value={row.name}
                     error={nameError}
-                    oninput={() => onedit(row)}
+                    oninput={() => onrename(row)}
                 />
                 <Segmented
                     id="{id}-kind"

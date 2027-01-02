@@ -226,6 +226,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function edited(row: RowModel): void {
         // An emptied field is no entry: the server's own answer (stored pair, same path) refills it.
         row.touched = row.local.trim() !== '';
+        renamed(row);
+    }
+
+    /** A new name is checked like a new path, but leaves the path the server's to work out. */
+    function renamed(row: RowModel): void {
         const server = servers.find((candidate) => candidate.slug === row.slug);
         if (server) {
             schedule(server, row);
@@ -478,6 +483,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                                 <PlexFolderRow
                                     bind:row={library.rows[index]}
                                     onedit={edited}
+                                    onrename={renamed}
                                     ontoggle={toggled}
                                     onaccept={accepted}
                                 />

@@ -489,6 +489,110 @@ describe('MediaShareNew', () => {
         expect(JSON.stringify(sent[2])).toContain('/srv/media-test/a');
     });
 
+    const checked = (
+        over: Record<string, unknown>,
+        second: Record<string, unknown> = {},
+    ) =>
+        ok({
+            rows: [
+                {
+                    state: 'readable',
+                    name_state: 'ok',
+                    existing_share: null,
+                    local_path: '/srv/media-test/a',
+                    source: 'manual',
+                    pair: null,
+                    ...over,
+                },
+                {
+                    state: 'readable',
+                    name_state: 'ok',
+                    existing_share: null,
+                    local_path: '/srv/media-test/b',
+                    source: 'identity',
+                    pair: null,
+                    ...second,
+                },
+            ],
+        });
+    const inputs = (placeholder = true) => [
+        ...document.querySelectorAll<HTMLInputElement>(
+            placeholder
+                ? '.tr-plexrow input[placeholder="/srv/…"]'
+                : '.tr-plexrow-create input:not([type=radio])',
+        ),
+    ];
+    const typeInto = (input: HTMLInputElement, value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        flushSync();
+    };
+    const create = () =>
+        button('media_shares.plex.create') as HTMLButtonElement;
+    const checks = () =>
+        api.request.mock.calls.filter((c) => String(c[0]).endsWith('/check'));
+    const oneServer = {
+        connections: [{ id: 1, slug: 'plex-main', name: 'Plex main' }],
+        return: null,
+        roots_limited: false,
+    };
+
+    it('leaves a ticked row that turned out to be a share already editable, so that it does not block the others', async () => {
+        api.request.mockImplementation(async (url: string, method?: string) =>
+            method === 'POST' && url.endsWith('/check')
+                ? checked({
+                      state: 'already_share',
+                      existing_share: 'Media',
+                      local_path: '/srv/media',
+                  })
+                : ok(proposal()),
+        );
+        await render(oneServer);
+        boxes()[0].click();
+        boxes()[1].click();
+        flushSync();
+        typeInto(inputs()[0], '/srv/media');
+        await vi.waitFor(() =>
+            expect(
+                document.querySelector('[data-state="already_share"]'),
+            ).not.toBeNull(),
+        );
+
+        // Still to be corrected or taken out, with what was typed kept.
+        expect(boxes()[0].disabled).toBe(false);
+        expect(inputs()[0].disabled).toBe(false);
+        expect(inputs()[0].value).toBe('/srv/media');
+        boxes()[0].click();
+        flushSync();
+        await vi.waitFor(() => expect(create().disabled).toBe(false));
+        // Unticked, the typed path stays editable.
+        expect(inputs()[0].disabled).toBe(false);
+    });
+
+    it('does not count a renamed row as one whose path was typed', async () => {
+        api.request.mockImplementation(async (url: string, method?: string) =>
+            method === 'POST' && url.endsWith('/check')
+                ? checked({ source: 'readable' })
+                : ok(proposal()),
+        );
+        await render(oneServer);
+        boxes()[0].click();
+        flushSync();
+        await vi.waitFor(() => expect(checks()).toHaveLength(1));
+
+        typeInto(inputs(false)[0], 'Series');
+        await vi.waitFor(() => expect(checks()).toHaveLength(2), {
+            timeout: 3000,
+        });
+
+        const sent = checks().at(-1)![2] as {
+            rows: { local_path: string | null; name: string }[];
+        };
+        expect(sent.rows[0].name).toBe('Series');
+        // Still worked out by the server: a pair corrected elsewhere moves this path too.
+        expect(sent.rows[0].local_path).toBeNull();
+    });
+
     it('keeps Create blocked until the check after an accepted pair is answered', async () => {
         let release: (value: unknown) => void = () => {};
         const pair = { from: '/data', to: '/srv/media-test' };
