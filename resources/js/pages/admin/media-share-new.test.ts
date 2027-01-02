@@ -567,6 +567,19 @@ describe('MediaShareNew', () => {
         await vi.waitFor(() => expect(create().disabled).toBe(false));
         // Unticked, the typed path stays editable.
         expect(inputs()[0].disabled).toBe(false);
+
+        // Emptied to type anew, the row is not switched off under the cursor, nor when the server's answer for the
+        // empty field says "already a share" again.
+        const before = checks().length;
+        typeInto(inputs()[0], '');
+        expect(inputs()[0].disabled).toBe(false);
+        expect(boxes()[0].disabled).toBe(false);
+        await vi.waitFor(() => expect(inputs()[0].value).toBe('/srv/media'), {
+            timeout: 3000,
+        });
+        expect(checks().length).toBeGreaterThan(before);
+        expect(inputs()[0].disabled).toBe(false);
+        expect(boxes()[0].disabled).toBe(false);
     });
 
     it('does not count a renamed row as one whose path was typed', async () => {

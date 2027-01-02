@@ -208,6 +208,8 @@ export type RowModel = {
     local: string;
     /** The person typed in the field: from then on the text is sent, not worked out again by the server. */
     touched: boolean;
+    /** The person ticked the row or typed into it at least once; unlike `touched` this never goes back. */
+    worked: boolean;
     source: Source;
     state: FolderState;
     existing: string | null;
@@ -241,6 +243,7 @@ export function rowsOf(
             plexPath: folder.plex_path,
             local: folder.local_path ?? '',
             touched: false,
+            worked: false,
             source: folder.source,
             state: folder.state,
             existing: folder.existing_share,

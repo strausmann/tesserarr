@@ -226,6 +226,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function edited(row: RowModel): void {
         // An emptied field is no entry: the server's own answer (stored pair, same path) refills it.
         row.touched = row.local.trim() !== '';
+        row.worked = true;
         renamed(row);
     }
 
@@ -239,6 +240,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     function toggled(row: RowModel): void {
         row.selected = !row.selected;
+        row.worked = true;
         const server = servers.find((candidate) => candidate.slug === row.slug);
         // Unticking asks again too: the server counts only ticked rows, so the row that was blocked by the one
         // just unticked (same folder, same name) is free only after a new answer.

@@ -61,7 +61,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     const id = $derived(`tr-plex-${row.id.replace(/[^a-z0-9]+/gi, '-')}`);
     // Only a row nobody worked on yet is switched off: one that was ticked or typed into can still be corrected or
     // taken out, or it would block the others for good.
-    const off = $derived(locked(row.state) && !row.selected && !row.touched);
+    const off = $derived(locked(row.state) && !row.worked);
 </script>
 
 <div
