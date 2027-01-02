@@ -9,8 +9,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 <script lang="ts">
     import X from '@lucide/svelte/icons/x';
     import type { Snippet } from 'svelte';
-    import { tick } from 'svelte';
+    import { tick, untrack } from 'svelte';
     import Refusals from '@/components/Refusals.svelte';
+    import { dialogOpened } from '@/lib/double-send';
     import { t } from '@/lib/i18n';
 
     /**
@@ -81,6 +82,14 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     function close(): void {
         open = false;
     }
+
+    // Opened, not merely drawn again: the derived value changes only when the dialog goes from closed to open.
+    const shown = $derived(open);
+    $effect(() => {
+        if (shown) {
+            untrack(() => dialogOpened(id));
+        }
+    });
 
     $effect(() => {
         if (!open) {

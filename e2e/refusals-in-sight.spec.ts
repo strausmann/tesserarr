@@ -166,4 +166,38 @@ for (const viewport of [
         // Nothing was removed.
         await expect(remove).toBeFocused();
     });
+
+    test(`a token without a permission keeps the field and its message in sight ${at}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize(viewport);
+        await page.goto('/_testing/login/operator');
+        await page.goto('/tokens');
+        const form = page.locator('form', {
+            has: page.locator('#tk-permissions'),
+        });
+        await form.locator('input[name="name"]').fill('no permission');
+        for (const box of await form.getByRole('checkbox').all()) {
+            await box.uncheck();
+        }
+
+        await form.getByRole('button', { name: 'Token erzeugen' }).click();
+
+        const box = form.getByRole('checkbox').first();
+        await expect(box).toBeFocused();
+        await expect(page.locator('#tk-perm-error')).toBeInViewport({
+            ratio: 1,
+        });
+        // In sight, and not behind the bar a narrow window has at its top.
+        await expect(box).toBeInViewport({ ratio: 1 });
+        expect(
+            await box.evaluate(
+                (element) =>
+                    element.getBoundingClientRect().top -
+                    (document
+                        .querySelector('.tr-topbar')
+                        ?.getBoundingClientRect().bottom ?? 0),
+            ),
+        ).toBeGreaterThanOrEqual(0);
+    });
 }

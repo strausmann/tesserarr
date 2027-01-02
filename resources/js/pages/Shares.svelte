@@ -87,16 +87,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             matches = null;
             failed = true;
         };
+        // With a message standing on a field the answer counts as refused (lib/refusals.ts keeps the messages over a
+        // reload), so what it brought is noted as it arrives.
+        let answered: unknown;
+        const take = (answer: unknown) => {
+            if (mine !== sequence) return;
+            matches = Array.isArray(answer) ? (answer as number[]) : null;
+        };
         router.reload({
             data: { q },
             only: ['matches'],
             preserveUrl: true,
-            onSuccess: (page: { props: Record<string, unknown> }) => {
-                if (mine !== sequence) return;
-                const answer = page.props.matches;
-                matches = Array.isArray(answer) ? (answer as number[]) : null;
+            onBeforeUpdate: (page: { props: Record<string, unknown> }) => {
+                answered = page.props.matches;
             },
-            onError: unanswered,
+            onSuccess: (page: { props: Record<string, unknown> }) =>
+                take(page.props.matches),
+            onError: () =>
+                Array.isArray(answered) ? take(answered) : unanswered(),
             onNetworkError: unanswered,
             onHttpException: unanswered,
             onFinish: () => {

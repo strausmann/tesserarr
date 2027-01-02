@@ -347,6 +347,21 @@ describe('the search', () => {
         );
     });
 
+    it('takes the answer that Inertia calls an error because a message stands on a field', async () => {
+        await render([row(1, { name: 'A' }), row(2, { name: 'B' })]);
+        inertia.router.reload.mockImplementation((options) => {
+            options.onBeforeUpdate({ props: { matches: [2] } });
+            options.onError({ name: 'Refused before' });
+        });
+
+        await type('b');
+        await vi.advanceTimersByTimeAsync(300);
+        await settle();
+
+        expect(names()).toEqual(['B']);
+        expect(text()).not.toContain('The search did not work.');
+    });
+
     it.each(['onNetworkError', 'onHttpException'])(
         'says so when the search gets no page back (%s)',
         async (handler) => {

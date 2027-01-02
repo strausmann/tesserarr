@@ -4,7 +4,7 @@
 import { Passkeys } from '@laravel/passkeys';
 import { appHeaders, inlineFetch } from './app-api';
 import { isThrottled, retryAfter, throttledText } from './throttled';
-import { requestFailedText } from './unanswered';
+import { serverWords } from './server-words';
 import { appFetch } from './updates.svelte';
 
 /**
@@ -60,15 +60,13 @@ async function refusal(
             message: throttledText(retryAfter(response.headers)),
         };
     }
-    // A fault of the server carries its own English text ("Server Error"): not for the person.
-    if (response.status >= 500) {
-        return { ok: false, field, message: requestFailedText() };
-    }
+    let said: unknown;
     try {
         const body = (await response.json()) as {
             message?: string;
             errors?: Record<string, string[]>;
         };
+        said = body.message;
         for (const name of fields) {
             const first = body.errors?.[name]?.[0];
             if (first) {
@@ -77,10 +75,10 @@ async function refusal(
                 break;
             }
         }
-        message ||= body.message ?? '';
     } catch {
-        // No JSON: the caller shows its own message.
+        // No JSON: our own words below.
     }
+    message ||= serverWords(response.status, said);
 
     return { ok: false, field, message };
 }

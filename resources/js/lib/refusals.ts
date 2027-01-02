@@ -14,7 +14,9 @@ import { readViewport, scrollToReveal } from './viewport';
  *   background request, move no focus, and neither does an answer for a person who has put the focus elsewhere;
  * - an answer for a page the person has left since is dropped;
  * - a message that no part of the page shows goes to the shared refusal place (components/Refusals.svelte);
- * - a message the page shows is announced there if nothing else announces it.
+ * - a message the page shows is announced there if nothing else announces it;
+ * - a background request (every reload and poll is one) leaves the messages of the fields alone, and of its own errors
+ *   only those that did not stand already are shown.
  *
  * "Shown" is read from the page itself: a visible element carries the message text, or one carries
  * `data-refusal="<key>"` (for a page that words the message itself, from a code). A new page that shows nothing is
@@ -222,8 +224,12 @@ function present(
     before: Before,
     send: Send | null,
     background = false,
+    standing: ReadonlySet<string> = new Set(),
 ): void {
     const messages = messagesOf(errors);
+    for (const message of standing) {
+        messages.delete(message);
+    }
     if (messages.size === 0) {
         return;
     }
@@ -300,6 +306,8 @@ function present(
             .find((element) => describes(field!, [element]));
         if (own) {
             reveal(own, 'nearest');
+            // On a short screen both do not fit: what has the focus stays in sight, clear of the bar at the top.
+            reveal(focusable(field!), 'nearest');
         }
     } else if (first && !(background && isTyping())) {
         reveal(first, 'nearest');
@@ -382,12 +390,20 @@ export async function showRefusal(
     }
 }
 
-type Visit = { id?: string; async?: boolean };
+type Visit = { id?: string; async?: boolean; preserveErrors?: boolean };
+
+type PageErrors = { props: { errors?: RefusalErrors } };
 
 /** Returns the function that stops watching. */
 export function watchRefusals(router: Pick<typeof inertia, 'on'>): () => void {
     const listen = (
-        type: 'start' | 'error' | 'navigate',
+        type:
+            | 'before'
+            | 'start'
+            | 'error'
+            | 'finish'
+            | 'navigate'
+            | 'beforeUpdate',
         handler: (event: CustomEvent) => void,
     ): (() => void) =>
         router.on(type, (event) => handler(event as unknown as CustomEvent));
@@ -399,6 +415,13 @@ export function watchRefusals(router: Pick<typeof inertia, 'on'>): () => void {
     const background = new Map<string, { before: Before; path: string }>();
     let first = true;
     let shownOn = '';
+    // The messages of the page on show, and of the one before it: what a background answer only carries along.
+    let onPage = new Set<string>();
+    let stood = new Set<string>();
+    const note = (errors: RefusalErrors = {}): void => {
+        stood = onPage;
+        onPage = new Set(messagesOf(errors).keys());
+    };
 
     const remember = (event: Event): void => {
         const target = event.target as Element | null;
@@ -449,10 +472,28 @@ export function watchRefusals(router: Pick<typeof inertia, 'on'>): () => void {
         quiet = false,
     ) => {
         shownOn = window.location.pathname;
-        void rendered().then(() => present(errors, from, seen, send, quiet));
+        const carried = quiet ? stood : undefined;
+        void rendered().then(() =>
+            present(errors, from, seen, send, quiet, carried),
+        );
     };
 
     const stops = [
+        // A reload or poll is nobody's form: it keeps the messages the fields stand with (Inertia would drop them).
+        listen('before', (event) => {
+            const visit = (event.detail as { visit: Visit }).visit;
+            if (visit.async) {
+                visit.preserveErrors = true;
+            }
+        }),
+        listen('beforeUpdate', (event) =>
+            note((event.detail as { page: PageErrors }).page.props.errors),
+        ),
+        listen('finish', (event) => {
+            background.delete(
+                (event.detail as { visit: Visit }).visit.id ?? '',
+            );
+        }),
         listen('start', (event) => {
             const visit = (event.detail as { visit: Visit }).visit;
             if (visit.async) {
@@ -482,11 +523,10 @@ export function watchRefusals(router: Pick<typeof inertia, 'on'>): () => void {
         }),
         // The page the browser loaded, e.g. back from a sign-in provider, and leaving a page.
         listen('navigate', (event) => {
-            const page = (
-                event.detail as { page: { props: { errors?: RefusalErrors } } }
-            ).page;
+            const page = (event.detail as { page: PageErrors }).page;
             if (first) {
                 first = false;
+                note(page.props.errors);
                 presentSoon(page.props.errors ?? {}, null, null, before);
             } else if (window.location.pathname !== shownOn) {
                 clearRefusals();

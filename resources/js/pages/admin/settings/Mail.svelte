@@ -180,6 +180,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     async: true,
                     showProgress: false,
                     preserveScroll: true,
+                    // Its own refusal is added to the messages that stand, not put in their place.
+                    onBeforeUpdate: (next) => {
+                        next.props.errors = {
+                            ...page.props.errors,
+                            ...next.props.errors,
+                        };
+                    },
                     onFinish: () => schedulePoll(),
                 },
             );

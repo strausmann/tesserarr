@@ -9,6 +9,7 @@ import {
     UserCancelledError,
 } from '@laravel/passkeys';
 import { t } from './i18n';
+import { serverWords } from './server-words';
 import { isThrottled, throttledText } from './throttled';
 
 /**
@@ -23,7 +24,7 @@ import { isThrottled, throttledText } from './throttled';
  * - `unsupported`: the browser has no WebAuthn.
  * - `throttled`: the rate limit (429): its own text (lib/throttled.ts), no fault of the passkey. The client of
  *   the library sends its own requests, so the wait of `Retry-After` is not known here.
- * - `failed`: anything else, with the server's message when it sent one.
+ * - `failed`: anything else, with the server's message where the application wrote it (lib/server-words.ts).
  */
 export type PasskeyProblemCode =
     | 'rp_mismatch'
@@ -82,8 +83,13 @@ export function explainPasskeyError(
     if (error instanceof ServerError && isThrottled(error.status)) {
         return { code: 'throttled', message: throttledText() };
     }
-    if (error instanceof ServerError && error.message !== '') {
-        return { code: 'failed', message: error.message };
+    if (error instanceof ServerError) {
+        return {
+            code: 'failed',
+            message:
+                serverWords(error.status, error.message, translate) ||
+                translate('passkeys.invalid'),
+        };
     }
 
     return { code: 'failed', message: translate('passkeys.invalid') };

@@ -1,8 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Björn Strausmann and Tesserarr contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { beforeEach, describe, expect, it } from 'vitest';
-import { watchDoubleSends } from './double-send';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { dialogOpened, watchDoubleSends } from './double-send';
+
+const toasts = vi.hoisted(() => ({ info: vi.fn(), dismiss: vi.fn() }));
+vi.mock('svelte-sonner', () => ({ toast: toasts }));
+
+const cancelAll = vi.fn();
 
 type Handler = (event: CustomEvent) => boolean | void;
 
@@ -15,6 +20,7 @@ const router = {
 
         return () => delete handlers[type];
     },
+    cancelAll,
 } as never;
 
 type Visit = {
@@ -47,6 +53,11 @@ function send(of: Visit): boolean {
 }
 
 beforeEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+    cancelAll.mockReset();
+    toasts.info.mockReset();
+    toasts.dismiss.mockReset();
     stop?.();
     stop = watchDoubleSends(router);
 });
@@ -86,5 +97,60 @@ describe('a second send of what is still on its way', () => {
         emit('before', visit());
 
         expect(send(visit({ id: 'b' }))).toBe(true);
+    });
+});
+
+describe('a request without an answer', () => {
+    const inDialog = (id: string) =>
+        (document.body.innerHTML = `<div id="${id}" role="dialog" aria-modal="true"></div>`);
+
+    it('is given up when its dialog is opened anew, and the change can be sent again', () => {
+        inDialog('d1');
+        send(visit());
+
+        dialogOpened('d1');
+
+        expect(cancelAll).toHaveBeenCalledWith({
+            async: false,
+            prefetch: false,
+        });
+        expect(toasts.info).toHaveBeenCalledWith('request.given_up', {
+            id: 'request-given-up',
+        });
+        expect(toasts.dismiss).toHaveBeenCalledWith('still-sending');
+        expect(send(visit({ id: 'b' }))).toBe(true);
+    });
+
+    it('is no longer said to be on its way once it is answered', () => {
+        send(visit());
+        emit('finish', visit());
+
+        expect(toasts.dismiss).toHaveBeenCalledWith('still-sending');
+    });
+
+    it('is not touched by another dialog, nor once it is answered', () => {
+        inDialog('d1');
+        send(visit());
+
+        dialogOpened('d2');
+        emit('finish', visit());
+        dialogOpened('d1');
+
+        expect(cancelAll).not.toHaveBeenCalled();
+    });
+
+    it('is said to be on its way for a press that comes later, not for a double click', () => {
+        vi.useFakeTimers();
+        send(visit());
+
+        vi.advanceTimersByTime(300);
+        expect(send(visit({ id: 'b' }))).toBe(false);
+        expect(toasts.info).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(700);
+        expect(send(visit({ id: 'c' }))).toBe(false);
+        expect(toasts.info).toHaveBeenCalledWith('request.still_sending', {
+            id: 'still-sending',
+        });
     });
 });

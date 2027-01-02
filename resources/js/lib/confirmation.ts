@@ -3,6 +3,7 @@
 
 import { Passkeys } from '@laravel/passkeys';
 import { appHeaders, inlineFetch } from './app-api';
+import { serverWords } from './server-words';
 import { isThrottled, retryAfter, throttledText } from './throttled';
 import { appFetch } from './updates.svelte';
 
@@ -123,11 +124,13 @@ async function refusal(
             message: throttledText(retryAfter(response.headers)),
         };
     }
+    let said: unknown;
     try {
         const body = (await response.json()) as {
             message?: string;
             errors?: Record<string, string[]>;
         };
+        said = body.message;
         for (const name of fields) {
             const first = body.errors?.[name]?.[0];
             if (first) {
@@ -136,10 +139,10 @@ async function refusal(
                 break;
             }
         }
-        message ||= body.message ?? '';
     } catch {
-        // No JSON: the message stays empty, the dialog shows its own.
+        // No JSON: our own words below.
     }
+    message ||= serverWords(response.status, said);
 
     return { ok: false, field, message };
 }

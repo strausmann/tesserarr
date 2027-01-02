@@ -417,3 +417,43 @@ describe('an answer that comes after "Cancel"', () => {
         expect(document.body.textContent).toContain('Remove the app');
     });
 });
+
+describe('a refusal that is no field’s', () => {
+    /** How many live regions hold the words: one announcement each. */
+    const regions = (words: string) =>
+        [
+            ...document.querySelectorAll(
+                '[role="alert"], [role="status"], [aria-live]',
+            ),
+        ].filter((region) => region.textContent?.includes(words)).length;
+
+    it.each([
+        ['no answer', null, 'confirmation.failed'],
+        ['an expired page', 419, 'request.expired'],
+        ['the rate limit', 429, 'request.throttled'],
+        ['a fault of the server', 500, 'request.failed'],
+    ])('is said once, in our words, for %s', async (_, status, words) => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => {
+                if (status === null) {
+                    throw new TypeError('offline');
+                }
+
+                return new Response(
+                    JSON.stringify({ message: 'CSRF token mismatch.' }),
+                    { status },
+                );
+            }),
+        );
+        await open(['totp']);
+        type('000000');
+        await submit();
+
+        const line = document.querySelector(
+            '[role="dialog"] .tr-error[role="alert"]',
+        )!.textContent!;
+        expect(line).toContain(words);
+        expect(regions(line)).toBe(1);
+    });
+});

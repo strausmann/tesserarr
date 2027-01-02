@@ -523,3 +523,62 @@ describe('showRefusal, for an answer in JSON', () => {
         expect(refusals.shown).toEqual([]);
     });
 });
+
+describe('a reload or poll and the messages of the fields', () => {
+    const page = (errors: Record<string, string>) => ({
+        page: { props: { errors } },
+    });
+
+    it('keeps them: Inertia is told to, for a background visit only', () => {
+        const background = { async: true, preserveErrors: false };
+        const own = { async: false, preserveErrors: false };
+
+        emit('before', { visit: background });
+        emit('before', { visit: own });
+
+        expect(background.preserveErrors).toBe(true);
+        expect(own.preserveErrors).toBe(false);
+    });
+
+    it('does not say again what stood before it, only what it brought', async () => {
+        document.body.innerHTML = form('a', 'one', 'Name taken');
+        emit('navigate', page({ name: 'Name taken' }));
+        await settle();
+        clearRefusals();
+
+        emit('start', { visit: { id: 'p', async: true } });
+        emit('beforeUpdate', page({ name: 'Name taken', device: 'Expired' }));
+        emit('error', {
+            errors: { name: 'Name taken', device: 'Expired' },
+            visitId: 'p',
+        });
+        await settle();
+
+        expect(refusals.shown).toEqual(['Expired']);
+        expect(refusals.spoken).toEqual([]);
+    });
+
+    it('is forgotten when it has ended', async () => {
+        refusals.shown = ['On show'];
+        emit('start', { visit: { id: 'p', async: true } });
+        emit('finish', { visit: { id: 'p', async: true } });
+
+        emit('error', { errors: { x: 'Later' }, visitId: 'p' });
+        await settle();
+
+        // Handled like a visit of the person's own: nothing of it is kept any more.
+        expect(refusals.shown).toEqual(['Later']);
+    });
+});
+
+describe('on a short screen', () => {
+    it('brings the message in sight first and the focused field last', async () => {
+        document.body.innerHTML = form('a', 'one', 'Name taken');
+        send('a');
+
+        await refused({ name: 'Name taken' });
+
+        expect(revealed).toContain('one-error');
+        expect(revealed.at(-1)).toBe('one');
+    });
+});

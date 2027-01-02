@@ -201,7 +201,29 @@ describe('the place for refusals', () => {
         });
     });
 
+    // What it sees: the errors, message or reason read off a value that was awaited, whatever the value is called,
+    // or taken apart on the spot. What it cannot: one handed on to another function or component first.
     it('is not forgotten by a new component that reads such a refusal', () => {
+        const readsRefusal = (source: string): boolean =>
+            /const \{[^}]*\b(errors|message|reason)\b[^}]*\} = await /.test(
+                source,
+            ) ||
+            [...source.matchAll(/\b(\w+) = await /g)].some(([, name]) =>
+                new RegExp(`\\b${name}\\??\\.(errors|message|reason)\\b`).test(
+                    source,
+                ),
+            );
+        expect(
+            [
+                'const answer = await send(); problem = answer.errors.name;',
+                'const { message } = await send();',
+                'reply = await send(); show(reply?.reason);',
+            ].filter(readsRefusal),
+        ).toHaveLength(3);
+        expect(readsRefusal('const rows = await send(); rows.total;')).toBe(
+            false,
+        );
+
         // These say it in a line of their own with role="alert" or a toast.
         const ownLine = [
             '/resources/js/components/invitations/RecoveryInvitation.svelte',
@@ -212,7 +234,7 @@ describe('the place for refusals', () => {
         const silent = Object.entries(components)
             .filter(
                 ([path, source]) =>
-                    /result\.(errors|message|reason)\b/.test(source) &&
+                    readsRefusal(source) &&
                     !source.includes('showRefusal(') &&
                     !ownLine.includes(path),
             )

@@ -573,18 +573,27 @@ One place shows it for every page and dialog, so a new form has little to do (`r
   swallowed. "Shown" means that a visible element contains the message text; a page that words a message itself, from a
   code, marks that element with `data-refusal="<key>"`.
 - **A background request** (`async: true`, polling) follows the same rules, but moves no focus and leaves what the shared
-  place already shows. An answer for a page the person has left is dropped. `layouts/toasters.test.ts` lists every
-  `async: true`.
+  place already shows. An answer for a page the person has left is dropped. It also leaves the messages of the fields:
+  Inertia is told to keep them for every background visit, and a poll that brings its own error adds it in
+  `onBeforeUpdate`. While a message stands, Inertia reports such a reload as `onError` although the props arrived, so a
+  caller takes them from `onBeforeUpdate`. `layouts/toasters.test.ts` lists every `async: true`.
 - **A request answered in JSON** calls `showRefusal(errors, form)` once the messages are in the component's state, with
-  the form taken before the first `await`. `layouts/toasters.test.ts` counts those calls, and fails for a component that
-  reads `result.errors`, `result.message` or `result.reason` without one and without being listed there.
+  the form taken before the first `await`, right after the component has set its own message. `layouts/toasters.test.ts`
+  counts those calls, and fails for a component that reads `errors`, `message` or `reason` of an awaited value without
+  one and without being listed there; it does not follow a value handed on to another function or component.
+- **A message of a JSON answer is shown through `serverWords(status, message)`** (`resources/js/lib/server-words.ts`):
+  only the application's own words for 403, 409 and 422 pass; an expired page and any other status get the interface's
+  words. Never put `body.message` on the page as it is.
 - **Only what the server judged is a field's error.** A network failure, the rate limit or a fault of the server says
   nothing about the input: show it in a `role="alert"` of its own, keep what was typed, and do not set `aria-invalid`.
 - Do not add a `scrollIntoView` or a focus move of your own for a refusal.
 - **A section that opens and closes** (`<details>`) is bound (`bind:open`), not set from data: an attribute is written
   again with other changes around it, and the section would close over a refusal.
 - A second, identical change sent while the first is on its way is held back (`resources/js/lib/double-send.ts`), so a
-  form needs no guard of its own against Enter plus a click.
+  form needs no guard of its own against Enter plus a click. A request that stays without an answer is given up when its
+  dialog is closed and opened again, and a later second press says that the change is still being sent.
+- A message that belongs to a field of a group (permissions) stands above the choices, so that it is in sight together
+  with the first one, which gets the focus.
 - The message comes translated from the server: `__()` with a key that has a German text
   (`tests/Feature/GermanRefusalsTest.php`). `SetLocale` runs right after the session, before the sign-in check, the rate
   limit and the confirmation check. What refuses earlier (the global checks, the session limits, another site's

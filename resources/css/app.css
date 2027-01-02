@@ -256,6 +256,13 @@
         border-bottom: 1px solid var(--tr-line);
     }
 
+    /* Whatever is scrolled into sight, a focused field above all, stays clear of the bar that sticks to the top. */
+    html:has(.tr-topbar) {
+        scroll-padding-top: calc(
+            max(12px, env(safe-area-inset-top, 0px)) + 56px
+        );
+    }
+
     .tr-topbar > .tr-icon-button {
         justify-self: start;
     }
@@ -306,6 +313,10 @@
     @media (min-width: 1024px) {
         .tr-topbar {
             display: none;
+        }
+
+        html:has(.tr-topbar) {
+            scroll-padding-top: 0;
         }
 
         /* The list scrolls, the foot (account, sign-out, version) stays in

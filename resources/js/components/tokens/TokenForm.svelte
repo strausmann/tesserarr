@@ -201,6 +201,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         aria-describedby={errors.permissions ? 'tk-perm-error' : undefined}
     >
         <legend class="tr-field-label">{t('tokens.permissions')}</legend>
+        <!-- Above the choices: the focus goes to the first one, and both are in sight on a short screen. -->
+        {#if errors.permissions}
+            <p id="tk-perm-error" class="tr-field-error">
+                {errors.permissions}
+            </p>
+        {/if}
         {#each shown as permission, index (permission)}
             <label class="tr-choice-option tr-token-permission">
                 <input
@@ -232,11 +238,6 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 </span>
             </label>
         {/each}
-        {#if errors.permissions}
-            <p id="tk-perm-error" class="tr-field-error">
-                {errors.permissions}
-            </p>
-        {/if}
         {#if hidden > 0}
             <a
                 href="#tk-permissions"

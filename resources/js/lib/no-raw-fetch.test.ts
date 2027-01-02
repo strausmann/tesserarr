@@ -20,8 +20,12 @@ const sources = import.meta.glob<string>(
     { query: '?raw', import: 'default', eager: true },
 );
 
-/** The files that may call `fetch`: the wrapper itself, and app.ts, which puts the retry under every request. */
+/**
+ * The files that may call `fetch`: the wrapper itself, app.ts, which puts the retry under every request, and
+ * passkey-refusal.ts, which sends nothing of its own and only listens to what the passkey client sends.
+ */
 const ALLOWED = new Set([
+    '/resources/js/lib/passkey-refusal.ts',
     '/resources/js/lib/updates.svelte.ts',
     '/resources/js/app.ts',
 ]);

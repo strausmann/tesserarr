@@ -96,16 +96,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     async function withSecret(event: SubmitEvent): Promise<void> {
         event.preventDefault();
         const form = event.currentTarget as HTMLFormElement;
-        await send((action) =>
-            way === 'totp'
-                ? confirmWithCode(action, code)
-                : confirmWithPassword(action, password),
+        await send(
+            (action) =>
+                way === 'totp'
+                    ? confirmWithCode(action, code)
+                    : confirmWithPassword(action, password),
+            form,
         );
-        // A refused code or password is said at its field, which gets the focus; anything else, a line of its own
-        // (lib/refusals.ts).
-        if (error !== '') {
-            await showRefusal({ code: error }, form);
-        }
     }
 
     /**
@@ -115,6 +112,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
      */
     async function send(
         request: (action: SecurityAction) => Promise<ConfirmResult>,
+        form: HTMLFormElement | null = null,
     ): Promise<void> {
         const asked = pending;
         if (asked === null) {
@@ -138,6 +136,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         } else {
             error = result.message || t('confirmation.failed');
             refusedField = result.field !== '';
+            // A refused code or password is said at its field, which gets the focus; anything else, a line of its own
+            // (lib/refusals.ts). Called before that line is drawn: what stands already counts as read out, and the
+            // shared place would say it a second time.
+            if (form) {
+                void showRefusal({ code: error }, form);
+            }
         }
     }
 </script>

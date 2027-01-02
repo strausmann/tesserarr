@@ -404,3 +404,20 @@ describe('Mail settings page', () => {
         expect(hasField()).toBe(false);
     });
 });
+
+describe('the poll of a device sign-in', () => {
+    it('adds its own refusal to the messages that stand', async () => {
+        await render(props(null, null), { without_key: 'Choose one.' });
+
+        await vi.advanceTimersByTimeAsync(5_000);
+        const [url, , options] = inertia.router.post.mock.calls[0]!;
+        const next = { props: { errors: { device: 'Expired.' } } };
+        options.onBeforeUpdate(next);
+
+        expect(url).toBe('/settings/mail/device/poll');
+        expect(next.props.errors).toEqual({
+            without_key: 'Choose one.',
+            device: 'Expired.',
+        });
+    });
+});
