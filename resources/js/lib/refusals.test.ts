@@ -80,7 +80,8 @@ describe('a refused form', () => {
         expect(document.activeElement?.id).toBe('two');
         expect(revealed).toContain('two');
         expect(refusals.shown).toEqual([]);
-        expect(refusals.spoken).toEqual([]);
+        // The other form's message is read by no field that was entered.
+        expect(refusals.spoken).toEqual(['Name taken']);
     });
 
     it('is entered again when it had the focus, so its message is read again', async () => {
@@ -140,7 +141,89 @@ describe('a refused form', () => {
     });
 });
 
+describe('several refused fields', () => {
+    it('reads out what describes the fields that did not get the focus', async () => {
+        document.body.innerHTML = `
+            <form id="a">
+                <input id="one" aria-invalid="true" aria-describedby="e1">
+                <p id="e1">Name taken</p>
+                <input id="two" aria-invalid="true" aria-describedby="e2">
+                <p id="e2">Pick a permission</p>
+            </form>`;
+        send('a');
+
+        await refused({ name: 'Name taken', permissions: 'Pick a permission' });
+
+        expect(document.activeElement?.id).toBe('one');
+        expect(refusals.spoken).toEqual(['Pick a permission']);
+    });
+
+    it('focuses the chosen option of a refused group of choices', async () => {
+        document.body.innerHTML = `
+            <form id="a">
+                <div role="radiogroup" aria-invalid="true" aria-describedby="e">
+                    <button type="button" id="first" tabindex="-1">A</button>
+                    <button type="button" id="chosen" tabindex="0">B</button>
+                </div>
+                <p id="e">Not possible</p>
+            </form>`;
+        send('a');
+
+        await refused({ theme: 'Not possible' });
+
+        expect(document.activeElement?.id).toBe('chosen');
+    });
+});
+
+describe('the form a request came from', () => {
+    it('is the one it was sent from, not one clicked in while waiting', async () => {
+        document.body.innerHTML =
+            form('a', 'one', 'Name taken') + form('b', 'two');
+        send('a');
+
+        await refused({ name: 'Name taken' }, () => {
+            byId('two').click();
+            byId('two').focus();
+        });
+
+        expect(document.activeElement?.id).toBe('two');
+    });
+
+    it('is not left for a field of another form that shows the same words', async () => {
+        document.body.innerHTML =
+            form('a', 'one') + form('b', 'two', 'Name taken');
+        byId('a-go').focus();
+        send('a');
+
+        await refused({ name: 'Name taken' });
+
+        expect(document.activeElement?.id).toBe('a-go');
+        expect(refusals.spoken).toEqual(['Name taken']);
+    });
+
+    it('is forgotten when the page drew it anew: the refused field gets the focus', async () => {
+        document.body.innerHTML = form('a', 'one');
+        send('a');
+
+        await refused({ name: 'Name taken' }, () => {
+            document.body.innerHTML = form('a', 'again', 'Name taken');
+        });
+
+        expect(document.activeElement?.id).toBe('again');
+    });
+});
+
 describe('a message', () => {
+    it('worded from a code is read out in those words when it stays', async () => {
+        document.body.innerHTML =
+            '<div role="alert"><p data-refusal="connection_test">No answer</p></div>';
+
+        await refused({ connection_test: 'unreachable' });
+
+        expect(refusals.spoken).toEqual(['No answer']);
+        expect(refusals.shown).toEqual([]);
+    });
+
     it('that no part of the page shows goes to the shared place, once per text', async () => {
         document.body.innerHTML = '<button id="go">Save</button>';
         byId('go').click();

@@ -130,9 +130,11 @@ function reveal(element: Element, block: 'center' | 'nearest'): void {
 
 /** What takes the focus for a refused field: itself, or for a group of choices its chosen one. */
 function focusable(field: HTMLElement): HTMLElement {
+    // Two searches: a list of selectors would take whichever comes first in the group, not the chosen one.
     return field.matches('input, select, textarea, button, [tabindex]')
         ? field
-        : (field.querySelector<HTMLElement>('[tabindex="0"], input, button') ??
+        : (field.querySelector<HTMLElement>('[tabindex="0"]') ??
+              field.querySelector<HTMLElement>('input, button') ??
               field);
 }
 
@@ -191,13 +193,15 @@ function present(
     const invalid = [
         ...root.querySelectorAll<HTMLElement>('[aria-invalid="true"]'),
     ].filter(visible);
-    const mine = invalid.filter((field) =>
-        [...found.values()].some((at) => describes(field, at)),
-    );
+    // Only a field of the form or dialog that was sent; any refused one where the page has drawn that anew.
+    const candidates = origin?.isConnected
+        ? invalid.filter((one) => from?.contains(one))
+        : invalid;
     const field =
-        mine.find((one) => from?.contains(one)) ??
-        mine[0] ??
-        invalid.find((one) => from?.contains(one)) ??
+        candidates.find((one) =>
+            [...found.values()].some((at) => describes(one, at)),
+        ) ??
+        (from ? candidates[0] : undefined) ??
         null;
     const moved =
         !!origin && !!field && !typingElsewhere(from ?? root) && focus(field);
@@ -206,7 +210,7 @@ function present(
     }
 
     const shown: string[] = [];
-    const spoken: string[] = [];
+    const spoken = new Set<string>();
     for (const [message, elements] of found) {
         if (elements.length === 0) {
             shown.push(message);
@@ -219,16 +223,19 @@ function present(
             return (
                 (region &&
                     !before.announced.has(normalised(region.textContent))) ||
-                (moved && invalid.some((other) => describes(other, [element])))
+                // The focused field reads its own description; the other refused fields are not entered.
+                (moved && describes(field!, [element]))
             );
         });
         if (!announced) {
-            spoken.push(message);
+            // A message the page words itself (data-refusal) is read out in the page's words, not as the code.
+            const words = normalised(elements[0]!.textContent);
+            spoken.add(words.includes(normalised(message)) ? message : words);
         }
     }
     refusals.scope = dialog?.id ?? null;
     refusals.shown = shown;
-    refusals.spoken = spoken;
+    refusals.spoken = [...spoken];
 
     const first = [...found.values()].find((at) => at.length > 0)?.[0];
     if (moved) {
@@ -290,6 +297,9 @@ export function watchRefusals(router: Pick<typeof inertia, 'on'>): () => void {
     document.addEventListener('submit', remember, true);
     document.addEventListener('click', remember, true);
 
+    // Taken when the visit starts: a person may click elsewhere while it runs.
+    let sentFrom: Element | null = null;
+
     const presentSoon = (errors: RefusalErrors, from: Element | null) => {
         const seen = before;
         shownOn = window.location.pathname;
@@ -305,6 +315,7 @@ export function watchRefusals(router: Pick<typeof inertia, 'on'>): () => void {
                 return;
             }
             before = snapshot();
+            sentFrom = origin;
             clearRefusals();
         }),
         listen('error', (event) => {
@@ -313,7 +324,7 @@ export function watchRefusals(router: Pick<typeof inertia, 'on'>): () => void {
                 visitId?: string;
             };
             if (!background.has(visitId ?? '')) {
-                presentSoon(errors, origin);
+                presentSoon(errors, sentFrom);
             }
         }),
         // The page the browser loaded, e.g. back from a sign-in provider, and leaving a page.
