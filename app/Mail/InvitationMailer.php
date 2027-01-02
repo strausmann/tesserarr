@@ -19,6 +19,7 @@ use App\Privacy\AccountEmailPolicy;
 use App\Settings\SettingKey;
 use App\Settings\SettingsRegistry;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use SensitiveParameter;
 use Throwable;
 
@@ -117,24 +118,32 @@ final class InvitationMailer
         try {
             $this->audit->record(AuditAction::InvitationMailed, $by, $invitation, [...$context, 'encrypted' => $armored !== null]);
         } catch (Throwable $unrecorded) {
-            Log::error('That the mail of an invitation was queued could not be written to the audit log.', [...$context, 'error' => $unrecorded::class]);
+            Log::error('That the mail of an invitation was queued could not be written to the audit log.', [...$context, ...self::failure($unrecorded)]);
         }
 
         return $armored !== null ? MailDelivery::Encrypted : MailDelivery::Plain;
     }
 
     /**
-     * Only the class of the failure is logged, as the message of a failed insert holds its values.
+     * What the log may say about a failure: its class and where it was thrown, enough to find a fault of the program.
+     * Never its message, as the one of a failed insert holds its values.
+     *
+     * @return array{error: class-string<Throwable>, file: string, line: int}
      */
+    private static function failure(Throwable $failed): array
+    {
+        return ['error' => $failed::class, 'file' => Str::after($failed->getFile(), base_path().DIRECTORY_SEPARATOR), 'line' => $failed->getLine()];
+    }
+
     private function recordNotQueued(Invitation $invitation, Actor $by, Throwable $failed): void
     {
         $context = ['invitation' => (int) $invitation->getKey(), 'kind' => $invitation->kind->value];
-        Log::error('The mail of an invitation could not be queued.', [...$context, 'error' => $failed::class]);
+        Log::error('The mail of an invitation could not be queued.', [...$context, ...self::failure($failed)]);
         try {
             $this->audit->record(AuditAction::InvitationMailFailed, $by, $invitation, ['invitation' => $context['invitation'], 'reason' => 'queue_failed'], AuditOutcome::Denied);
         } catch (Throwable $unrecorded) {
             // The queue and the audit log are tables of the same database.
-            Log::error('That the mail of an invitation was not queued could not be written to the audit log.', [...$context, 'error' => $unrecorded::class]);
+            Log::error('That the mail of an invitation was not queued could not be written to the audit log.', [...$context, ...self::failure($unrecorded)]);
         }
     }
 }

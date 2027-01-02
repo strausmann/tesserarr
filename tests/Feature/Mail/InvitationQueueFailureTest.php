@@ -90,6 +90,9 @@ it('answers that the mail was not queued, logs and audits it without the address
     expect($entry->context)->toEqual(['invitation' => $id, 'reason' => 'queue_failed'])
         ->and(AuditEntry::query()->where('action', AuditAction::InvitationMailed->value)->exists())->toBeFalse()
         ->and(probeLog())->toContain('could not be queued')->toContain('RuntimeException')
+        // Where it failed, for a fault of the program: a path inside the project and the line, never the message.
+        ->toContain('"file":"tests/Feature/Mail/InvitationQueueFailureTest.php"')->toMatch('/"line":\d+/')
+        ->not->toContain(base_path())->not->toContain('insert into jobs')
         ->not->toContain('sam@')->not->toContain($issued->plainToken);
 });
 
@@ -112,7 +115,8 @@ it('keeps the link when the database fails before the mail is queued', function 
     $delivery = app(InvitationMailer::class)->send($issued, $recovery ? null : 'sam@example.invalid', null, Actor::console());
 
     expect($delivery)->toBe(MailDelivery::QueueFailed)
-        ->and(probeLog())->toContain('could not be queued')->not->toContain('sam@');
+        ->and(probeLog())->toContain('could not be queued')->not->toContain('sam@')
+        ->toContain('"file":"tests/Feature/Mail/InvitationQueueFailureTest.php"')->toMatch('/"line":\d+/');
 })->with([
     'the account of a recovery' => ['from "users"', true],
     'the check for a way to send mail' => ['"mail_accounts"', false],
@@ -126,7 +130,8 @@ it('says that the mail went out when only the audit entry of it fails', function
     $delivery = app(InvitationMailer::class)->send($issued, 'sam@example.invalid', null, Actor::console());
 
     expect($delivery)->toBe(MailDelivery::Plain)
-        ->and(probeLog())->toContain('could not be written to the audit log')->not->toContain('sam@');
+        ->and(probeLog())->toContain('could not be written to the audit log')->not->toContain('sam@')
+        ->toContain('"file":"tests/Feature/Mail/InvitationQueueFailureTest.php"')->toMatch('/"line":\d+/');
     Queue::assertPushed(SendQueuedMailable::class);
 });
 
