@@ -13,9 +13,12 @@ namespace Strausmann\JmapClient\Exceptions;
  */
 class OAuthFailed extends JmapException
 {
-    public function __construct(public readonly string $error, string $step)
+    /** The error code; "unknown" where the server sent anything but such a code. */
+    public readonly string $error;
+
+    public function __construct(string $error, string $step)
     {
-        $error = preg_match('/\\A[a-z0-9_]{1,40}\\z/', $error) === 1 ? $error : 'unknown';
-        parent::__construct($error, sprintf('The authorization server refused %s (%s).', $step, $error));
+        $this->error = preg_match('/\\A[a-z0-9_]{1,40}\\z/', $error) === 1 ? $error : 'unknown';
+        parent::__construct($this->error, sprintf('The authorization server refused %s (%s).', $step, $this->error));
     }
 }
