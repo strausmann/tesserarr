@@ -7,6 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { Passkeys, ServerError } from '@laravel/passkeys';
     import Field from '@/components/ui/Field.svelte';
     import { t } from '@/lib/i18n';
+    import { showRefusal } from '@/lib/refusals';
     import { explainPasskeyError } from '@/lib/passkeys';
 
     /**
@@ -61,6 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function submit(event: SubmitEvent): Promise<void> {
         event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
         problem = '';
         usernameProblem = '';
         if (method === 'password') {
@@ -102,6 +104,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                 error.message === t('invitations.redeem.username_taken')
             ) {
                 usernameProblem = error.message;
+                void showRefusal({ username: usernameProblem }, form);
             } else {
                 problem = explainPasskeyError(error, rpId).message;
             }

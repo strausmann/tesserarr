@@ -8,6 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     import { isCode } from '@/lib/confirmation';
     import { copyText } from '@/lib/clipboard';
     import { t } from '@/lib/i18n';
+    import { showRefusal } from '@/lib/refusals';
     import { confirmTotp, startTotp, totpSetup } from '@/lib/mfa';
     import type { TotpSetup } from '@/lib/mfa';
 
@@ -34,6 +35,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     let loading = $state(false);
     let busy = $state(false);
     let error = $state('');
+    /** A refused code, said at its field; `error` is for the steps before the field is there. */
+    let codeError = $state('');
     let code = $state('');
     let copied = $state(false);
     let started = $state(false);
@@ -74,6 +77,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             setup = null;
             code = '';
             error = '';
+            codeError = '';
             copied = false;
         }
     });
@@ -113,16 +117,19 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     async function submit(event: SubmitEvent): Promise<void> {
         event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
         busy = true;
         error = '';
+        codeError = '';
         const result = await confirmTotp(code);
         busy = false;
         if (result.ok) {
             open = false;
             ondone();
         } else {
-            error = result.message || t('account.totp.code_failed');
+            codeError = result.message || t('account.totp.code_failed');
             code = '';
+            void showRefusal({ code: codeError }, form);
         }
     }
 </script>
@@ -172,6 +179,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     purpose="one-time-code"
                     label={t('confirmation.code')}
                     bind:value={code}
+                    error={codeError || null}
                     bind:input={codeInput}
                     required
                     placeholder={t('confirmation.code_placeholder')}

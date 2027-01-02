@@ -64,7 +64,9 @@ const shown = (text: string) =>
         (b) => b.textContent?.trim() === text,
     );
 
-const alert = () => document.querySelector('.tr-error[role="alert"]');
+// At the field where there is one, else a line of its own.
+const alert = () =>
+    document.querySelector('.tr-field-error, .tr-error[role="alert"]');
 
 function type(value: string): void {
     const input = document.querySelector<HTMLInputElement>(

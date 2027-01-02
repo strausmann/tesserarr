@@ -134,7 +134,11 @@ describe('the authenticator app without an answer', () => {
         input.form!.requestSubmit();
         await settle();
 
-        expect(alerts()).toContain('request.failed');
+        // Said at the field, which is marked and has the focus.
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        expect(
+            document.querySelector('.tr-field-error')?.textContent?.trim(),
+        ).toBe('request.failed');
         type('654321');
         expect(button('account.totp.confirm').disabled).toBe(false);
         expect(inertia.router.visit).not.toHaveBeenCalled();

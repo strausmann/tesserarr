@@ -23,6 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         settleConfirmation,
     } from '@/lib/confirmation.svelte';
     import { t } from '@/lib/i18n';
+    import { showRefusal } from '@/lib/refusals';
     import { explainPasskeyError } from '@/lib/passkeys';
 
     /**
@@ -89,13 +90,20 @@ SPDX-License-Identifier: AGPL-3.0-or-later
         await send(confirmWithUpstream);
     }
 
+    const typed = $derived(way !== 'passkey' && way !== 'upstream_bootstrap');
+
     async function withSecret(event: SubmitEvent): Promise<void> {
         event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
         await send((action) =>
             way === 'totp'
                 ? confirmWithCode(action, code)
                 : confirmWithPassword(action, password),
         );
+        // A refused code or password is said at its field, which gets the focus (lib/refusals.ts).
+        if (error !== '') {
+            await showRefusal({ code: error }, form);
+        }
     }
 
     /**
@@ -169,6 +177,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     purpose="one-time-code"
                     label={t('confirmation.code')}
                     bind:value={code}
+                    error={error || null}
                     required
                     placeholder={t('confirmation.code_placeholder')}
                 />
@@ -206,6 +215,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
                     purpose="password"
                     label={t('confirmation.password')}
                     bind:value={password}
+                    error={error || null}
                     required
                 />
                 <p class="tr-sub">
@@ -223,7 +233,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
             </form>
         {/if}
 
-        {#if error}
+        {#if error && !typed}
             <p class="tr-error" role="alert">{error}</p>
         {/if}
 

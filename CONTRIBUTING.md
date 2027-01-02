@@ -513,8 +513,8 @@ input:
   `inputmode`, `autocomplete`, `autocapitalize`, `autocorrect` and `spellcheck` from the table in
   `resources/js/lib/fields.ts`; `enterkeyhint` follows the field's place in its form (`next`, then `go` or `done`,
   always `search` on a search), and Enter moves to the next field. Do not set them by hand on a bare `<input>`. An error
-  goes into the field's `error`, which sets `aria-invalid` and `aria-describedby`; after a failed submit,
-  `focusFirstInvalid()` moves the focus to the first one.
+  goes into the field's `error`, which sets `aria-invalid` and `aria-describedby`; what happens after a refused submit
+  is under "Web UI: refusals".
 - Every dialog, the phone menu included, goes through `resources/js/components/ui/Dialog.svelte`: the layer covers the
   visible area, the frame sits at the top on a short screen and scrolls inside, the focus stays inside, Escape and a tap
   beside it close it (a child that handles Escape first calls `preventDefault`), and the focus goes back to the opener.
@@ -555,6 +555,26 @@ input:
 - `vh`, `dvh`, `svh`, `lvh` and Tailwind's `h-screen`, `h-dvh` need `var(--vvh, …)` instead; the vitest guard
   `resources/js/lib/viewport-units.test.ts` fails on a fixed viewport height anywhere in `resources/js`, `resources/css`
   and `resources/views`.
+
+### Web UI: refusals
+
+A refusal of the server is seen without scrolling, read by a screen reader and worded in the language of the account.
+One place does that for every page and dialog, so a new form has little to do (`resources/js/lib/refusals.ts`,
+`resources/js/components/Refusals.svelte`):
+
+- **An Inertia form or visit: nothing but the marking.** Put the message at its field: `error` of `Field` or `Segmented`,
+  or for an own control `aria-invalid="true"` plus `aria-describedby` naming the element with the message. After the
+  answer, the first refused field of the form or dialog that was sent gets the focus and comes into view. A button that
+  is no form, and a request with `async: true` (polling), move no focus.
+- **A message that no field carries** (`confirmation`, `login_method`, any other key) may be shown where it belongs, in a
+  `role="alert"` of its own. Whatever the page or dialog does not show appears in the shared place, so nothing is
+  swallowed. "Shown" means that a visible element contains the message text; a page that words a message itself, from a
+  code, marks that element with `data-refusal="<key>"`.
+- **A request answered in JSON** calls `showRefusal(errors, form)` once the messages are in the component's state.
+  `layouts/toasters.test.ts` fails for a component that reads `result.errors` without it.
+- Do not add a `scrollIntoView` or a focus move of your own for a refusal.
+- The message comes translated from the server: `__()` with a key that has a German text
+  (`tests/Feature/GermanRefusalsTest.php`), and no middleware that words a refusal before `SetLocale`.
 
 ### Web UI: language, sections and empty views
 
