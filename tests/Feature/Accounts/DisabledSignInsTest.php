@@ -862,6 +862,27 @@ describe('somebody else with a way and a factor of their own', function () {
             ->where('account.recovery_rejected_at', fn ($at) => is_string($at))->where('account.recovery_reset_advised', false));
     });
 
+    it('keeps the advice while a later recovery only waits and its password is replaced', function () {
+        $operator = User::factory()->operator()->create(['username' => 'alex']);
+        [$user] = accountWaitingForThePassword();
+        answering($user, 'reject')->assertSessionHasNoErrors();
+        leave();
+        // A second recovery: its password waits for the factor. It is then replaced from a session of another way,
+        // which ends the waiting without anybody having taken the recovery.
+        recoverByPassword($user->fresh());
+        signedInAnotherWay($user);
+        $this->withSession(confirmedFor($user, SecurityAction::ChangePassword))->put('/settings/password', [
+            'current_password' => NEW_PASSWORD,
+            'password' => 'another-'.NEW_PASSWORD,
+            'password_confirmation' => 'another-'.NEW_PASSWORD,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        leave();
+        expect($user->fresh()?->recovery_pending)->toBeNull();
+
+        $this->actingAs($operator)->get("/users/{$user->id}")->assertInertia(fn ($page) => $page
+            ->where('account.recovery_rejected_at', fn ($at) => is_string($at))->where('account.recovery_reset_advised', true));
+    });
+
     it('shows no rejection where there was none', function () {
         $operator = User::factory()->operator()->create(['username' => 'alex']);
         [$user] = accountWaitingForThePassword();
