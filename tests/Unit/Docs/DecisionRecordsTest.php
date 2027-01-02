@@ -6,14 +6,30 @@
 declare(strict_types=1);
 
 // Decision records are replaced, never amended (docs/decisions/README.md,
-// "Rules"). The records are checked as text; whether a record is written in
-// English is not: every cheap detector also flags quoted names and labels.
+// "Rules"). The records are checked as text:
+//
+// - A record that is no longer `proposed` is frozen: a checksum over all of it
+//   but the header lines `Status` and `Superseded by`.
+// - A `proposed` record, and every record from 0049 on, may only use the
+//   header lines and sections of the template.
+//
+// What this does not see: a change of a frozen record together with its
+// checksum (the diff of the checksum file is for the reviewer); an amendment
+// written as an ordinary sentence in a record that is not frozen yet; whether
+// a record is true, or written in English (every cheap detector also flags
+// quoted names and labels).
 
-/** Records written before the rule, with a section "History". They are never changed, so they stay as they are. */
-const RECORDS_WITH_HISTORY = ['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', '0011'];
+/** The first record written after the template; older ones keep their own header lines. */
+const FIRST_TEMPLATE_RECORD = 49;
 
-/** Records written before the rule, that revise another one or were revised. */
-const RECORDS_WITH_REVISIONS = ['0001', '0003', '0004', '0007', '0010', '0015', '0016'];
+const HEADER_FIELDS = [
+    'Status', 'Date', 'Deciders', 'Decision labels', 'Applies to', 'Applies under',
+    'Supersedes', 'Supersedes on acceptance', 'Superseded by', 'Related',
+];
+
+const REQUIRED_FIELDS = ['Status', 'Date', 'Deciders', 'Applies to', 'Supersedes', 'Superseded by'];
+
+const SECTIONS = ['Context', 'Decision', 'Rejected alternatives', 'Consequences', 'Enforced by', 'Revisit when', 'References'];
 
 /** @return array<string, string> file name => content */
 function decisionRecords(): array
@@ -32,10 +48,18 @@ function decisionRegistry(): string
     return (string) file_get_contents(dirname(__DIR__, 3).'/docs/decisions/README.md');
 }
 
+/** @return array<string, string> record number => checksum */
+function decisionChecksums(): array
+{
+    return require __DIR__.'/decision-record-checksums.php';
+}
+
 /** The value of a header line, continuation lines included; null when the line is missing. */
 function recordHeader(string $record, string $field): ?string
 {
-    if (preg_match('/^- \*\*'.preg_quote($field, '/').':\*\*(.*(?:\n[ \t]+\S.*)*)$/m', $record, $match) !== 1) {
+    $header = explode("\n## ", $record, 2)[0];
+
+    if (preg_match('/^- \*\*'.preg_quote($field, '/').':\*\*(.*(?:\n[ \t]+\S.*)*)$/m', $header, $match) !== 1) {
         return null;
     }
 
@@ -50,34 +74,119 @@ function linkedRecords(string $record, string $field): array
     return $matches[1];
 }
 
+/** Accepted, superseded or deprecated: nothing but the status may change any more. */
+function isFrozen(string $record): bool
+{
+    return ! str_starts_with((string) recordHeader($record, 'Status'), 'proposed');
+}
+
+function recordChecksum(string $record): string
+{
+    [$header, $body] = [...explode("\n## ", $record, 2), ''];
+    $header = (string) preg_replace('/^- \*\*(Status|Superseded by):\*\*.*(\n[ \t]+\S.*)*\n?/m', '', $header."\n");
+
+    return hash('sha256', $header."\n## ".$body);
+}
+
 /**
  * @param  array<string, string>  $records
- * @return list<string> what breaks "replaced, never amended"
+ * @param  array<int|string, string>  $checksums
+ * @return list<string> records that changed after they were accepted
  */
-function amendedRecords(array $records): array
+function changedRecords(array $records, array $checksums): array
 {
     $findings = [];
+    $frozen = [];
+
+    foreach ($records as $file => $record) {
+        $number = substr($file, 0, 4);
+        if (! isFrozen($record)) {
+            continue;
+        }
+        $frozen[$number] = true;
+        $actual = recordChecksum($record);
+
+        if (! isset($checksums[$number])) {
+            $findings[] = "$number has no checksum: '$number' => '$actual',";
+        } elseif ($checksums[$number] !== $actual) {
+            $findings[] = "$number was changed after it was accepted";
+        }
+    }
+
+    foreach (array_keys($checksums) as $number) {
+        $number = sprintf('%04d', $number);
+        if (! isset($frozen[$number])) {
+            $findings[] = "$number has a checksum but no accepted record";
+        }
+    }
+
+    return $findings;
+}
+
+/**
+ * @param  array<string, string>  $records
+ * @return list<string> header lines, sections and numbers the template does not allow
+ */
+function malformedRecords(array $records): array
+{
+    $findings = [];
+    $numbers = [];
 
     foreach ($records as $file => $record) {
         $number = substr($file, 0, 4);
 
-        if (! in_array($number, RECORDS_WITH_HISTORY, true)
-            && preg_match('/^#{2,}\s*(Amendments?|Addend(um|a)|Revisions?|Updates?|History)\b/mi', $record) === 1) {
-            $findings[] = "$number has a section that amends it";
+        if (isset($numbers[$number])) {
+            $findings[] = "$number is used twice";
         }
+        $numbers[$number] = true;
 
-        if (in_array($number, RECORDS_WITH_REVISIONS, true)) {
+        $new = (int) $number >= FIRST_TEMPLATE_RECORD;
+        if (! $new && isFrozen($record)) {
             continue;
         }
 
-        foreach (['Amends', 'Amended by', 'Revises', 'Revised by'] as $field) {
-            if (! in_array(recordHeader($record, $field), [null, 'none'], true)) {
-                $findings[] = "$number names \"$field\"";
+        preg_match_all('/^- \*\*([^*]+?):\*\*/m', explode("\n## ", $record, 2)[0], $fields);
+        foreach ($fields[1] as $field) {
+            $oldEmptyLine = ! $new && in_array($field, ['Revises', 'Revised by'], true) && recordHeader($record, $field) === 'none';
+            if (! in_array($field, HEADER_FIELDS, true) && ! $oldEmptyLine) {
+                $findings[] = "$number has the header line \"$field\"";
             }
         }
 
-        if (preg_match('/revised|amended/i', (string) recordHeader($record, 'Date')) === 1) {
-            $findings[] = "$number has a revised date";
+        foreach ($new ? REQUIRED_FIELDS : [] as $field) {
+            if (! in_array($field, $fields[1], true)) {
+                $findings[] = "$number lacks the header line \"$field\"";
+            }
+        }
+
+        foreach (['Supersedes', 'Supersedes on acceptance', 'Superseded by', 'Related'] as $field) {
+            $value = recordHeader($record, $field);
+            // Some records before the template name related ones by number only.
+            $numbersOnly = ! $new && $field === 'Related' && preg_match('/^\d{4}(, \d{4})*$/', (string) $value) === 1;
+            if (! $numbersOnly && $value !== null && $value !== 'none' && preg_match('/^\[ADR-\d{4}\]\([^)]+\)(, \[ADR-\d{4}\]\([^)]+\))*$/', $value) !== 1) {
+                $findings[] = "$number: \"$field\" is not a list of linked records";
+            }
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) recordHeader($record, 'Date')) !== 1) {
+            $findings[] = "$number: \"Date\" is not one date";
+        }
+
+        if (preg_match('/^(proposed|accepted|deprecated|superseded( by \d{4})?)$/', (string) recordHeader($record, 'Status')) !== 1) {
+            $findings[] = "$number: unknown status";
+        }
+
+        if (recordHeader($record, 'Supersedes on acceptance') !== null && isFrozen($record)) {
+            $findings[] = "$number is accepted and still says \"Supersedes on acceptance\"";
+        }
+
+        preg_match_all('/^##(?!#)[ \t]*(.+?)[ \t]*$/m', $record, $sections);
+        foreach (array_diff($sections[1], SECTIONS) as $section) {
+            $findings[] = "$number has the section \"$section\"";
+        }
+
+        if (preg_match('/^[ \t]*(#{3,}|\*\*|__).*(?<![a-z])(Amendment|Amended|Addend(um|a)|Errat(um|a)|Correction|Revision|Nachtrag|Update(?=[ :]*(\d|\*\*|__|$)))/mi', $record) === 1) {
+            $findings[] = "$number has a paragraph that amends it";
         }
     }
 
@@ -113,6 +222,12 @@ function oneSidedReplacements(array $records): array
                 }
             }
         }
+
+        foreach (linkedRecords($record, 'Supersedes on acceptance') as $other) {
+            if (! isset($byNumber[$other]) || str_starts_with((string) recordHeader($byNumber[$other], 'Status'), 'superseded')) {
+                $findings[] = "$number waits to replace $other, which is missing or already superseded";
+            }
+        }
     }
 
     return $findings;
@@ -120,16 +235,16 @@ function oneSidedReplacements(array $records): array
 
 /**
  * @param  array<string, string>  $records
- * @return list<string> where the registry and the files disagree (number, title, status)
+ * @return list<string> where the registry and the files disagree (number, title, status, date)
  */
 function registryMismatches(array $records, string $registry): array
 {
-    preg_match_all('/^\| \[(\d{4})\]\(([^)]+)\) \| (.+?) \| (.+?) \|[^|]*\|$/m', $registry, $rows, PREG_SET_ORDER);
+    preg_match_all('/^\| \[(\d{4})\]\(([^)]+)\) \| (.+?) \| (.+?) \| (.+?) \|$/m', $registry, $rows, PREG_SET_ORDER);
 
     $findings = [];
     $listed = [];
 
-    foreach ($rows as [, $number, $file, $title, $status]) {
+    foreach ($rows as [, $number, $file, $title, $status, $date]) {
         if (isset($listed[$file])) {
             $findings[] = "$number is listed twice";
         }
@@ -156,6 +271,10 @@ function registryMismatches(array $records, string $registry): array
         if (! in_array($status, $expected, true)) {
             $findings[] = "$number: status \"$status\" differs from the record";
         }
+
+        if ($date !== recordHeader($record, 'Date')) {
+            $findings[] = "$number: date \"$date\" differs from the record";
+        }
     }
 
     foreach (array_diff(array_keys($records), array_keys($listed)) as $file) {
@@ -166,65 +285,118 @@ function registryMismatches(array $records, string $registry): array
 }
 
 /** A small record for the counter-checks. */
-function exampleRecord(string $number, string $status = 'accepted', string $supersedes = 'none', string $supersededBy = 'none'): string
+function exampleRecord(string $number = '0099', string $status = 'accepted', string $supersedes = 'none', string $supersededBy = 'none'): string
 {
-    return "# ADR-$number: Example\n\n- **Status:** $status\n- **Date:** 2027-01-01\n"
-        ."- **Supersedes:** $supersedes\n- **Superseded by:** $supersededBy\n\n## Decision\n";
+    return "# ADR-$number: Example\n\n- **Status:** $status\n- **Date:** 2027-01-01\n- **Deciders:** maintainer\n"
+        ."- **Applies to:** nothing\n- **Supersedes:** $supersedes\n- **Superseded by:** $supersededBy\n\n"
+        ."## Decision\n\n1. One rule.\n";
 }
 
-it('amends no decision record', function () {
+/** The findings for the example record with one change. */
+function malformedWith(string $search, string $replace): array
+{
+    return malformedRecords(['0099-a.md' => str_replace($search, $replace, exampleRecord())]);
+}
+
+it('keeps every accepted record as it was accepted', function () {
     expect(decisionRecords())->not->toBeEmpty()
-        ->and(amendedRecords(decisionRecords()))->toBe([]);
+        ->and(changedRecords(decisionRecords(), decisionChecksums()))->toBe([]);
+});
+
+it('uses only the header lines and sections of the template', function () {
+    expect(malformedRecords(decisionRecords()))->toBe([]);
 });
 
 it('records every replacement on both records', function () {
     expect(oneSidedReplacements(decisionRecords()))->toBe([]);
 });
 
-it('lists every record in the registry with its number, title and status', function () {
+it('lists every record in the registry with its number, title, status and date', function () {
     expect(registryMismatches(decisionRecords(), decisionRegistry()))->toBe([]);
 });
 
-it('keeps no exception that no record needs', function () {
-    $records = [];
-    foreach (decisionRecords() as $file => $record) {
-        $records[substr($file, 0, 4)] = $record;
-    }
-
-    foreach (RECORDS_WITH_HISTORY as $number) {
-        expect($records[$number] ?? '')->toContain("\n## History\n");
-    }
-
-    foreach (RECORDS_WITH_REVISIONS as $number) {
-        expect($records[$number] ?? '')->toMatch('/revised|\*\*(Revises|Revised by):\*\* \[/i');
-    }
+it('accepts a record that follows the template', function () {
+    expect(malformedRecords(['0099-a.md' => exampleRecord()]))->toBe([])
+        ->and(malformedWith("1. One rule.\n", "1. One rule.\n\n### A part\n\n**Locked accounts do not count.**\n"))->toBe([]);
 });
 
-it('finds an amendment section, an amending relation and a revised date', function () {
-    expect(amendedRecords(['0099-a.md' => exampleRecord('0099')]))->toBe([])
-        ->and(amendedRecords(['0099-a.md' => exampleRecord('0099')."\n## Amendment 2027-02-01\n"]))
-        ->toBe(['0099 has a section that amends it'])
-        ->and(amendedRecords(['0099-a.md' => exampleRecord('0099')."- **Amends:** [ADR-0001](x.md)\n"]))
-        ->toBe(['0099 names "Amends"'])
-        ->and(amendedRecords(['0099-a.md' => str_replace('2027-01-01', '2027-01-01, revised 2027-02-01', exampleRecord('0099'))]))
-        ->toBe(['0099 has a revised date']);
+it('refuses a section the template does not have', function (string $section) {
+    // "Update policy" may be harmless; only the sections of the template are allowed, on purpose.
+    expect(malformedWith("1. One rule.\n", "1. One rule.\n\n## $section\n"))->toBe(["0099 has the section \"$section\""]);
+})->with(['Amendment', 'Update 2027-02-01', 'Addenda', 'Errata', 'Correction', '2027-02-01 Amendment', 'History', 'Update policy']);
+
+it('refuses a paragraph that amends the record', function (string $paragraph) {
+    expect(malformedWith("1. One rule.\n", "1. One rule.\n\n$paragraph\n"))->toBe(['0099 has a paragraph that amends it']);
+})->with(['**Amendment:** more.', '**Amendment 2027-02-01.** More.', '### Correction', '**Update:** more.', '__Nachtrag__']);
+
+it('refuses a header line the template does not have', function (string $field) {
+    expect(malformedWith("- **Superseded by:** none\n", "- **Superseded by:** none\n- **$field:** [ADR-0001](x.md)\n"))
+        ->toBe(["0099 has the header line \"$field\""]);
+})->with(['Amends', 'Revises', 'Extends', 'Überarbeitet']);
+
+it('refuses other words in the header values', function (string $search, string $replace, string $finding) {
+    expect(malformedWith($search, $replace))->toBe([$finding]);
+})->with([
+    'a relation inside Related' => ['- **Superseded by:** none', "- **Superseded by:** none\n- **Related:** amends [ADR-0001](x.md)", '0099: "Related" is not a list of linked records'],
+    'a second date' => ['2027-01-01', '2027-01-01, updated 2027-02-01', '0099: "Date" is not one date'],
+    'a replacement without link' => ['**Supersedes:** none', '**Supersedes:** ADR-0051', '0099: "Supersedes" is not a list of linked records'],
+    'a link with another text' => ['**Supersedes:** none', '**Supersedes:** [0051](x.md)', '0099: "Supersedes" is not a list of linked records'],
+    'a missing header line' => ["- **Deciders:** maintainer\n", '', '0099 lacks the header line "Deciders"'],
+]);
+
+it('refuses a number that two records use', function () {
+    expect(malformedRecords(['0099-a.md' => exampleRecord(), '0099-b.md' => exampleRecord()]))->toBe(['0099 is used twice']);
+});
+
+it('freezes an accepted record except for its status', function () {
+    $record = exampleRecord('0001');
+    $checksums = ['0001' => recordChecksum($record)];
+    $changed = fn (string $search, string $replace): array => changedRecords(['0001-a.md' => str_replace($search, $replace, $record)], $checksums);
+    $superseded = str_replace(['** accepted', '**Superseded by:** none'], ['** superseded', "**Superseded by:** [ADR-0099](a.md),\n  [ADR-0098](b.md)"], $record);
+
+    expect(changedRecords(['0001-a.md' => $record], $checksums))->toBe([])
+        ->and(changedRecords(['0001-a.md' => $superseded], $checksums))->toBe([])
+        ->and($changed('1. One rule.', '1. Another rule.'))->toBe(['0001 was changed after it was accepted'])
+        ->and($changed("1. One rule.\n", "1. One rule.\n\n## History\n"))->toBe(['0001 was changed after it was accepted'])
+        ->and($changed("- **Supersedes:** none\n", "- **Supersedes:** none\n- **Revised by:** [ADR-0099](a.md)\n"))
+        ->toBe(['0001 was changed after it was accepted'])
+        ->and($changed('** accepted', '** proposed'))->toBe(['0001 has a checksum but no accepted record'])
+        ->and(changedRecords(['0001-a.md' => $record], []))->toBe(["0001 has no checksum: '0001' => '{$checksums['0001']}',"]);
+});
+
+it('leaves a proposed record open to edits', function () {
+    expect(changedRecords(['0099-a.md' => exampleRecord(status: 'proposed')], []))->toBe([]);
+});
+
+it('allows a proposed replacement that waits for acceptance, and only a proposed one', function () {
+    $waiting = fn (string $status): string => str_replace(
+        '- **Superseded by:**',
+        "- **Supersedes on acceptance:** [ADR-0098](b.md)\n- **Superseded by:**",
+        exampleRecord(status: $status),
+    );
+    $old = exampleRecord('0098');
+
+    expect(malformedRecords(['0099-a.md' => $waiting('proposed')]))->toBe([])
+        ->and(oneSidedReplacements(['0099-a.md' => $waiting('proposed'), '0098-b.md' => $old]))->toBe([])
+        ->and(malformedRecords(['0099-a.md' => $waiting('accepted')]))->toBe(['0099 is accepted and still says "Supersedes on acceptance"'])
+        ->and(oneSidedReplacements(['0099-a.md' => $waiting('proposed')]))->toBe(['0099 waits to replace 0098, which is missing or already superseded']);
 });
 
 it('finds a replacement that one side lacks', function () {
-    $new = exampleRecord('0099', supersedes: '[ADR-0098](b.md)');
+    $new = exampleRecord(supersedes: '[ADR-0098](b.md)');
     $old = exampleRecord('0098', 'superseded', supersededBy: '[ADR-0099](a.md)');
 
     expect(oneSidedReplacements(['0099-a.md' => $new, '0098-b.md' => $old]))->toBe([])
         ->and(oneSidedReplacements(['0099-a.md' => $new, '0098-b.md' => exampleRecord('0098')]))
         ->toBe(['0099: "Supersedes 0098" is missing as "Superseded by" on 0098'])
-        ->and(oneSidedReplacements(['0099-a.md' => exampleRecord('0099'), '0098-b.md' => $old]))
+        ->and(oneSidedReplacements(['0099-a.md' => exampleRecord(), '0098-b.md' => $old]))
         ->toBe(['0098: "Superseded by 0099" is missing as "Supersedes" on 0099'])
         ->and(oneSidedReplacements(['0099-a.md' => $new, '0098-b.md' => str_replace('** superseded', '** accepted', $old)]))
         ->toBe(['0098: status and "Superseded by" disagree']);
 });
 
 it('finds a registry that does not fit the records', function () {
-    $records = ['0099-a.md' => exampleRecord('0099')];
+    $records = ['0099-a.md' => exampleRecord()];
     $row = '| [0099](0099-a.md) | Example | accepted | 2027-01-01 |';
 
     expect(registryMismatches($records, $row))->toBe([])
@@ -233,6 +405,8 @@ it('finds a registry that does not fit the records', function () {
         ->toBe(['0099: number or title differ from the record'])
         ->and(registryMismatches($records, str_replace('accepted', 'proposed', $row)))
         ->toBe(['0099: status "proposed" differs from the record'])
+        ->and(registryMismatches($records, str_replace('2027-01-01', '2027-01-02', $row)))
+        ->toBe(['0099: date "2027-01-02" differs from the record'])
         ->and(registryMismatches($records, str_replace('[0099]', '[0097]', $row)))
         ->toBe(['0097: the row does not point to its record']);
 });

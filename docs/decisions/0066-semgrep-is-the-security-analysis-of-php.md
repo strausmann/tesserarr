@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** proposed
 - **Date:** 2026-11-24
+- **Deciders:** maintainer
+- **Applies to:** the analysis workflows
 - **Supersedes:** none
 - **Superseded by:** none
 
@@ -29,7 +31,7 @@ Two tools report security findings.
 
 ## Enforced by
 
-`.github/workflows/semgrep.yml` and `.github/workflows/codeql.yml`.
+`.github/workflows/semgrep.yml` and `.github/workflows/codeql.yml` run the analyses; neither is a required check.
 
 ## Revisit when
 

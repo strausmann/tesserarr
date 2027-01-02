@@ -80,7 +80,9 @@ Token stellt keine Wiederherstellungs-Einladung aus und darf 30 Einladungen je M
 
 Jede erstellte, widerrufene und eingelöste Einladung steht im Protokoll. Eine Einlösung nennt das Konto, die Identität,
 den Anmeldeweg, die Zeit und die Quelladresse. Ein Link, der sich nicht verwenden lässt (unbekannt, eingelöst,
-widerrufen, abgelaufen), bekommt für jeden Grund dieselbe Antwort; der Grund steht nur im Protokoll.
+widerrufen, abgelaufen), bekommt für jeden Grund dieselbe Antwort. Ein Link, der schon beim Öffnen nicht mehr
+verwendbar ist, hinterlässt keinen Eintrag. Eine spätere Ablehnung während der Einlösung steht mit ihrem Grund im
+Protokoll, aber ohne Konto.
 
 **Stand:** Einladungen kommen mit 0.1.0. Die Anmeldewege, die sie einlösen (Passwort und Passkey, OIDC, Plex, die Kopfzeile
 eines Forward-Auth-Proxys), werden in derselben Version nach und nach eingeschaltet.

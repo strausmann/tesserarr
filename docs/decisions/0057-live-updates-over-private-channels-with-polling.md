@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-24
+- **Deciders:** maintainer
+- **Applies to:** Reverb, broadcast channels, the interface
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0013](0013-satellite-pull-model.md),

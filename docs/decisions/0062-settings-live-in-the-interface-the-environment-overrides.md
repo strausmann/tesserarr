@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-24
+- **Deciders:** maintainer
+- **Applies to:** `app/Settings/`, the settings page and commands
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0027](0027-no-start-with-placeholder-secrets.md),
@@ -17,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 1. The general settings of the operator are set in the interface and stored in the database.
 2. What is needed before that, or must not be changed from the interface, stays in the environment: database access,
    keys, the role, `APP_URL` and the trusted proxies.
-3. An environment variable for a setting of the interface overrides it; the field is then locked and says so.
+3. An environment variable for a general setting overrides it; the field is then locked and says so.
 4. Every general setting can also be read and set on the command line.
 
 ## Context

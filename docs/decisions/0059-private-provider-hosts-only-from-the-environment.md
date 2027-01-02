@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-12-08
+- **Deciders:** maintainer
+- **Applies to:** OpenID Connect providers, `TESSERARR_OIDC_PRIVATE_HOSTS`
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0031](0031-stored-secrets-stay-with-their-target.md),

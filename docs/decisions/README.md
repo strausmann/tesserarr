@@ -19,21 +19,50 @@ originals stay in the tag as the historic record.
 - **Numbering:** `NNNN-kebab-slug.md`, four digits, in sequence. A number is **never reused**, also not for a superseded
   record.
 - **Status:** `proposed`, then `accepted`, then `superseded` or `deprecated`.
-- **A merged record is never changed, it is replaced.** When a decision changes, also only in part, a new and complete
-  record supersedes the old one. There are no amendments and no partial revisions. A record that is new in an open pull
-  request may still be edited there.
+- **An accepted record is never changed, it is replaced.** When a decision changes, also only in part, a new and
+  complete record supersedes the old one. There are no amendments and no partial revisions. A `proposed` record may be
+  edited until it is accepted.
+- **A replacement that waits for acceptance** is `proposed`, has `Supersedes: none` and names the record it will replace
+  in `Supersedes on acceptance`. The old record stays as it is. Who accepts it turns that line into `Supersedes`, sets
+  `Superseded by` and the status on the old record, and updates this registry.
 - **Lineage, on both records:** `Supersedes` and `Superseded by` for a replacement (the old record becomes
   `superseded`); `Related` for a reference without replacement. When a record is superseded, only its header changes;
   its context and decision stay as they were. `Revises`, `Revised by` and "revised" dates in older records stay as they
   are and are not used again.
 - **Who:** the maintainer writes the records. A contributor describes the decision in the pull request (section
   "Decision" of its template).
-- **Check:** `tests/Unit/Docs/DecisionRecordsTest.php` holds the records and this registry to these rules.
+- **Check:** `tests/Unit/Docs/DecisionRecordsTest.php` holds the records and this registry to these rules. It keeps a
+  checksum of every accepted and superseded record in `tests/Unit/Docs/decision-record-checksums.php`; a pull request
+  that accepts a record adds its line there.
 - **Registry:** every new record, and every change of status, is entered in the table below in the same pull request.
 - **Language:** English. Code, commands and identifiers as in the code.
 - **No real data:** no names, addresses, host names or other details of a real installation, not even in examples.
 
-New record: copy an existing one as a template, take the next free number and add it to the table.
+New record: use the template, take the next free number and add it to the table.
+
+## Template
+
+```markdown
+# ADR-NNNN: <the decision as a short statement>
+
+- **Status:** proposed
+- **Date:** YYYY-MM-DD
+- **Deciders:** maintainer
+- **Applies to:** <modules, paths, API or infrastructure>
+- **Supersedes:** none
+- **Superseded by:** none
+- **Related:** [ADR-NNNN](file.md)
+
+## Decision               (numbered, testable rules)
+## Context                (two to four sentences)
+## Rejected alternatives  (one line each)
+## Consequences
+## Enforced by            (test or check, or "not enforced")
+## Revisit when
+## References             (issues and pull requests, details live there)
+```
+
+`Related` is left out when there is nothing to name. The licence comment of the other records stands above the title.
 
 ## Registry
 
@@ -107,3 +136,6 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0066](0066-semgrep-is-the-security-analysis-of-php.md) | Semgrep is the security analysis of the PHP code | proposed | 2026-11-24 |
 | [0067](0067-invitation-required-with-a-one-time-code-for-the-first-run.md) | Invitation required; the first run takes a one-time code | accepted | 2026-11-26 |
 | [0068](0068-sign-in-methods-second-factors-and-fresh-proofs.md) | Sign-in methods, second factors and fresh proofs | accepted | 2026-12-09 |
+| [0069](0069-session-and-tokens-and-the-satellites-own-syncthing-key.md) | Session for the interface, tokens for other systems; a satellite keeps its own Syncthing key | proposed | 2027-01-02 |
+| [0070](0070-satellite-pull-model-with-registration-in-the-interface.md) | Satellites dial out, and are registered in the interface or on the command line | proposed | 2027-01-02 |
+| [0071](0071-removing-an-account-with-recovery-and-restore.md) | Removing an account and operator changes, with switched-off ways and restores | proposed | 2027-01-02 |

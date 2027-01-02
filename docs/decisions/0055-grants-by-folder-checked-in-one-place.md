@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** proposed
 - **Date:** 2026-11-24
+- **Deciders:** maintainer
+- **Applies to:** media shares and grants (`app/Catalog/`)
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0016](0016-single-authorization-function.md),
@@ -17,7 +19,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 1. A grant names a media share and a folder in it, at any depth, not a whole library only.
 2. A grant holds for everybody (the default) or for one account.
 3. A folder is covered when it is the granted path or lies below it, compared by path segments.
-4. One class, `GrantGate`, answers which folders an account may see; every catalogue route goes through it.
+4. One class, `GrantGate`, answers which folders an account may see; every route that reads folders goes through it.
 5. Paths are resolved to their real location; what leads out of the share is refused.
 
 ## Context

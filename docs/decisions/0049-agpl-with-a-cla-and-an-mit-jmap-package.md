@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-24
+- **Deciders:** maintainer
+- **Applies to:** the licence of the repository and of `packages/laravel-jmap-client/`
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0050](0050-the-repository-is-public.md), [ADR-0054](0054-mail-over-smtp-or-jmap-with-optional-pgp.md)

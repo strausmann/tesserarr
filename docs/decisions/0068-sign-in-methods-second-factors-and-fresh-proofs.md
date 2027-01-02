@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-12-09
+- **Deciders:** maintainer
+- **Applies to:** `app/Identity/`, `app/Mfa/`, API tokens
 - **Supersedes:** [ADR-0015](0015-login-methods-and-upstream-mfa-trust.md)
 - **Superseded by:** none
 - **Related:** [ADR-0029](0029-an-own-second-factor-is-asked-for-at-every-sign-in.md),
@@ -35,7 +37,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
    sign-in, or, for OpenID Connect, trust it when proven.
 9. "Proven" reads only `amr` of the ID token of this sign-in. `mfa` is enough. So is a knowledge factor (`pwd`, `kba`,
    `pin`) with a possession factor (`otp`, `hwk`, `swk`, `sms`, `tel`, `fido`, `rsa`, `totp`, `hotp`). Without `amr`,
-   or with an `auth_time` that is missing or older than `max_age`, nothing is proven.
+   or with an `auth_time` that is missing or older than `max_age` plus 60 seconds, nothing is proven.
 
 ## Context
 
@@ -48,9 +50,9 @@ trusting blindly weakens the rule, most of all for operator rights.
 
 ## Consequences
 
-Trust never counts for an account with administrative permissions, and an own factor is asked for at every sign-in:
-ADR-0029 holds these two rules. ADR-0030 and ADR-0037 add cases to points 4 and 5. Linked methods are confirmed with a
-fresh proof.
+Proposed in ADR-0029: trust never counts for an account with administrative permissions, and an own factor is asked
+for at every sign-in. ADR-0030 and ADR-0037 propose further cases for points 4 and 5. Linked methods are confirmed with
+a fresh proof.
 
 ## Enforced by
 

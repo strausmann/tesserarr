@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-24
+- **Deciders:** maintainer
+- **Applies to:** account addresses, PGP keys and logs (`app/Privacy/`)
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0068](0068-sign-in-methods-second-factors-and-fresh-proofs.md),
@@ -37,7 +39,8 @@ has taken over the running application.
 
 ## Enforced by
 
-The check `PHP — plain-text sweep for personal data`, `tests/Feature/Privacy/` and `tests/Unit/Privacy/`.
+`tests/Feature/Privacy/`, `tests/Unit/Privacy/` and the check `PHP — plain-text sweep for personal data`, which is
+required on milestone branches and not on `main`.
 
 ## Revisit when
 

@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-24
+- **Deciders:** maintainer
+- **Applies to:** `app/Mail/`, `packages/laravel-jmap-client/`
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0040](0040-only-the-tesserarr-jmap-and-smtp-mailers.md),
@@ -30,11 +32,14 @@ JMAP client was AGPL-3.0-only. Since ADR-0049 that reason holds only for the MIT
 
 ## Consequences
 
-The JMAP client is maintained here. PGP is done in PHP, with `php-privacy/openpgp`.
+The JMAP client is maintained here. PGP is done in PHP, with `php-privacy/openpgp`. Whatever the setting says, the code
+sends nothing unencrypted when a stored key cannot encrypt, or to an account that a restore holds back (the hold is
+proposed in ADR-0034).
 
 ## Enforced by
 
-`tests/Feature/Mail/`, `tests/Unit/Mail/` and the check that reads the encrypted mail with GnuPG.
+`tests/Feature/Mail/` and `tests/Unit/Mail/`. A separate CI job reads the encrypted mail with GnuPG; it is not a
+required check.
 
 ## Revisit when
 

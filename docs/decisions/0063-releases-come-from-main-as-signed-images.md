@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-26
+- **Deciders:** maintainer
+- **Applies to:** `.releaserc.json`, the image workflows
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0012](0012-laravel-app-one-image-central-and-satellite-roles.md),
@@ -14,10 +16,11 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Decision
 
-1. semantic-release derives versions from Conventional Commits, with release candidates as previews.
+1. semantic-release derives versions from Conventional Commits on `main`. The preview workflow numbers the previews of
+   a milestone `rc.N`.
 2. An image is published to GHCR and Docker Hub, signed, with an SBOM and provenance.
-3. A merge into a milestone branch that changes what is in the image publishes a preview image, as long as that
-   version is not released. Changes to documentation and the website alone publish none.
+3. A merge into a milestone branch publishes a preview image, as long as that version is not released. A merge that
+   changes only Markdown, documentation, the website, templates or the label list publishes none.
 
 ## Context
 

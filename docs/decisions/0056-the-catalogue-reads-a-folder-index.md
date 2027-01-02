@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-24
+- **Deciders:** maintainer
+- **Applies to:** `app/Indexing/`, satellite scans, catalogue views
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0013](0013-satellite-pull-model.md), [ADR-0055](0055-grants-by-folder-checked-in-one-place.md)
@@ -36,7 +38,8 @@ full scan.
 
 ## Enforced by
 
-`tests/Feature/Indexing/`, `tests/Unit/Indexing/` and `tests/Performance/LargeTreeTest.php`.
+`tests/Feature/Indexing/` and `tests/Unit/Indexing/`. `tests/Performance/LargeTreeTest.php` measures in a job of its own
+that is not a required check.
 
 ## Revisit when
 

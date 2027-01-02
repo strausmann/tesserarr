@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-24
+- **Deciders:** maintainer
+- **Applies to:** OpenID Connect sign-in (`app/Identity/Oidc/`)
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0067](0067-invitation-required-with-a-one-time-code-for-the-first-run.md),
@@ -23,7 +25,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 4. Nothing is linked to an account without a second factor of its own. A linked identity asks for that factor, and
    until it has been proven through it, the identity stops working when the factor is gone.
 5. The holder is told by mail about every such link.
-6. Without these conditions an identity is linked only by the person, from their own account.
+6. Without these conditions an identity is linked only by the person, from their own account, or by redeeming an
+   invitation (ADR-0067).
 
 ## Context
 
@@ -36,7 +39,8 @@ None recorded.
 
 ## Consequences
 
-Friends with a provider may sign in without linking first. Operators always link by hand.
+Where the option is on, a friend whose account has the confirmed address and a second factor of its own can sign in
+with the provider without linking first. Operators always link by hand.
 
 ## Enforced by
 

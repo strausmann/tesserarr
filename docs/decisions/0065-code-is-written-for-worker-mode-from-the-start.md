@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-25
+- **Deciders:** maintainer
+- **Applies to:** `app/`, `tests/PHPStan/`
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0012](0012-laravel-app-one-image-central-and-satellite-roles.md)

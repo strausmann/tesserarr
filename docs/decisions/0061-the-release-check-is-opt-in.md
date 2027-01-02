@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-26
+- **Deciders:** maintainer
+- **Applies to:** `app/Updates/`, `TESSERARR_RELEASE_CHECK`
 - **Supersedes:** none
 - **Superseded by:** none
 

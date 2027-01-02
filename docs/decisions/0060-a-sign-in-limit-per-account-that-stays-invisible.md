@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-12-01
+- **Deciders:** maintainer
+- **Applies to:** the password sign-in
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0024](0024-every-limited-route-names-its-counter.md),
@@ -14,11 +16,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Decision
 
-1. Password sign-ins are limited per account over all its sign-in names: 5 a minute from one address, 20 failed ones an
-   hour from anywhere.
-2. Past the limit a sign-in answers like a wrong password, also with the right one, until the window has passed.
-3. When the hourly limit is reached, the holder is told once per window by mail, and the audit log says so.
-4. Only failed attempts fill the hourly limit.
+1. Password sign-ins are also limited per account over all its sign-in names: 5 a minute from one address, 20 failed
+   ones an hour from anywhere.
+2. Past the account limit a sign-in answers like a wrong password, also with the right one, until the window has passed.
+3. When the hourly account limit is reached, the holder is told once per window by mail, and the audit log says so.
+4. Only failed attempts fill the hourly account limit.
+5. The limits per typed name and address are separate: 5 a minute per name and address, 20 an hour per name and 30 a
+   minute per address. They count every request and answer visibly with "too many attempts".
 
 ## Context
 
@@ -30,12 +34,14 @@ A visible refusal for the account would differ between "this address belongs to 
 
 ## Consequences
 
-Somebody who guesses can keep the password sign-in of an account closed for the hour. The person is not told at the
-form why the right password fails. Other ways to sign in are not affected.
+Somebody who guesses can keep the password sign-in of an account closed for the hour. Guesses against the same typed
+name show the holder "too many attempts"; the account limit alone does not say why the right password fails. Other ways
+to sign in are not affected.
 
 ## Enforced by
 
-`tests/Feature/Auth/SignInPausedTest.php`, `tests/Concurrency/SignInThrottleTest.php`.
+`tests/Feature/Auth/SignInPausedTest.php`, `tests/Feature/Auth/PasswordLoginTest.php`,
+`tests/Concurrency/SignInThrottleTest.php`.
 
 ## Revisit when
 

@@ -7,6 +7,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - **Status:** accepted
 - **Date:** 2026-11-27
+- **Deciders:** maintainer
+- **Applies to:** the repository, its workflows and documentation
 - **Supersedes:** none
 - **Superseded by:** none
 - **Related:** [ADR-0049](0049-agpl-with-a-cla-and-an-mit-jmap-package.md)
