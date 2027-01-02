@@ -14,7 +14,17 @@ const inertia = vi.hoisted(() => ({
         delete: vi.fn(),
         get: vi.fn(),
         patch: vi.fn(),
+        reload: vi.fn(),
     },
+}));
+
+vi.mock('@/lib/mfa', async (original) => ({
+    ...(await original<Record<string, unknown>>()),
+    resetFactor: vi.fn(async () => ({
+        ok: true,
+        url: 'https://example.org/invite#token',
+        mail: 'none',
+    })),
 }));
 
 // A fresh confirmation is given at once here; the dialog has its own tests.
@@ -450,6 +460,34 @@ describe('User detail', () => {
             recovery: { remaining: 0, exists: false, total: 10 },
         },
         ...over,
+    });
+
+    it('reads the account again after a factor reset, so that the advice to reset goes', async () => {
+        await render(
+            UserDetail,
+            props({
+                mfa: {
+                    required: false,
+                    everybody: false,
+                    totp_at: '2026-11-12T10:00:00Z',
+                    passkeys: [],
+                    recovery: { remaining: 9, exists: true, total: 10 },
+                },
+            }),
+            { permissions: ['users.manage'] },
+        );
+        button('users.mfa.reset')!.click();
+        flushSync();
+        document
+            .querySelector<HTMLFormElement>('[role="dialog"] form')!
+            .requestSubmit();
+
+        await vi.waitFor(() =>
+            expect(inertia.router.reload).toHaveBeenCalledOnce(),
+        );
+        expect(inertia.router.reload.mock.calls[0][0].only).toEqual(
+            expect.arrayContaining(['account', 'mfa', 'entries', 'links']),
+        );
     });
 
     it('says that mail to the account is held back, and only then', async () => {
