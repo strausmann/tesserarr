@@ -237,6 +237,30 @@ describe('a JSON answer for a form that is gone', () => {
         expect(refusals.shown).toEqual([]);
     });
 
+    it('leaves what the new page already shows', async () => {
+        refusals.shown = ['Refused on the new page'];
+
+        await answerAfter(() => window.history.pushState({}, '', '/dashboard'));
+
+        expect(refusals.shown).toEqual(['Refused on the new page']);
+    });
+
+    it('is dropped when the page is left while it is being shown', async () => {
+        window.history.pushState({}, '', '/tokens');
+        document.body.innerHTML = form('a', 'one');
+        const sent = byId('a');
+        send('a');
+
+        const answered = showRefusal({ form: 'Could not issue' }, sent);
+        sent.remove();
+        window.history.pushState({}, '', '/dashboard');
+        await settle();
+        await answered;
+        window.history.pushState({}, '', '/');
+
+        expect(refusals.shown).toEqual([]);
+    });
+
     it('is shown on the same page, where its dialog was closed', async () => {
         await answerAfter(() => {});
 

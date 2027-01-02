@@ -365,18 +365,21 @@ export async function showRefusal(
 ): Promise<void> {
     const before = snapshot();
     const send = sendOf(origin);
-    clearRefusals();
-    await rendered();
-    // The person went on to another page, where this answer has no meaning. A dialog closed on the same page is
-    // answered in the shared place.
-    if (
-        send &&
+    // The person went on to another page, where this answer has no meaning and what is on show stays. A dialog closed
+    // on the same page is answered in the shared place.
+    const left = (): boolean =>
+        !!send &&
         !origin?.isConnected &&
-        send.path !== window.location.pathname
-    ) {
+        send.path !== window.location.pathname;
+    if (left()) {
         return;
     }
-    present(errors, origin, before, send);
+    clearRefusals();
+    await rendered();
+    // The page may be left while the answer is being drawn.
+    if (!left()) {
+        present(errors, origin, before, send);
+    }
 }
 
 type Visit = { id?: string; async?: boolean };
