@@ -5,10 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # ADR-0015: Sign-in methods and trust in an upstream second factor
 
-- **Status:** accepted
+- **Status:** superseded
 - **Date:** 2026-11-24
 - **Supersedes:** none
-- **Superseded by:** none
+- **Superseded by:** [ADR-0068](0068-sign-in-methods-second-factors-and-fresh-proofs.md)
 - **Revises:** [ADR-0004](0004-invitation-required-sign-in-delivers-identity.md)
 - **Revised by:** none
 - **Related:** [ADR-0010](0010-forward-auth-as-a-second-entry-path.md), [ADR-0016](0016-single-authorization-function.md)

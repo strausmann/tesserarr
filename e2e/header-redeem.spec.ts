@@ -19,7 +19,7 @@ import {
 // from a cookie; every test uses a subject of its own, so none leaves an
 // account behind that another expects not to exist.
 //
-// Whom an invitation admits (ADR-0004, InvitationService): an access
+// Whom an invitation admits (ADR-0067, InvitationService): an access
 // invitation admits whoever opens it first, a recovery invitation only the
 // account it was issued for. What the portal says about a person never admits
 // anybody without one.

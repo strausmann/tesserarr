@@ -22,7 +22,7 @@ use SensitiveParameter;
 /**
  * Turns the identity of an approved Plex PIN into an account (task 14).
  * Plex only delivers an identity; admission stays with the invitation
- * (ADR-0004):
+ * (ADR-0067):
  *
  * 1. Redeeming an invitation (the PIN carries it): InvitationService::redeem.
  *    A locked account is refused inside the transaction, so the redemption

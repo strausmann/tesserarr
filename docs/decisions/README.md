@@ -19,10 +19,16 @@ originals stay in the tag as the historic record.
 - **Numbering:** `NNNN-kebab-slug.md`, four digits, in sequence. A number is **never reused**, also not for a superseded
   record.
 - **Status:** `proposed`, then `accepted`, then `superseded` or `deprecated`.
-- **Lineage, on both records:** `Supersedes` and `Superseded by` for a complete replacement (the old record becomes
-  `superseded`); `Revises` and `Revised by` for a partial change (the old one stays `accepted`); `Related` for a
-  reference without replacement. When a record is superseded, only its header changes; its context and decision stay as
-  they were.
+- **A merged record is never changed, it is replaced.** When a decision changes, also only in part, a new and complete
+  record supersedes the old one. There are no amendments and no partial revisions. A record that is new in an open pull
+  request may still be edited there.
+- **Lineage, on both records:** `Supersedes` and `Superseded by` for a replacement (the old record becomes
+  `superseded`); `Related` for a reference without replacement. When a record is superseded, only its header changes;
+  its context and decision stay as they were. `Revises`, `Revised by` and "revised" dates in older records stay as they
+  are and are not used again.
+- **Who:** the maintainer writes the records. A contributor describes the decision in the pull request (section
+  "Decision" of its template).
+- **Check:** `tests/Unit/Docs/DecisionRecordsTest.php` holds the records and this registry to these rules.
 - **Registry:** every new record, and every change of status, is entered in the table below in the same pull request.
 - **Language:** English. Code, commands and identifiers as in the code.
 - **No real data:** no names, addresses, host names or other details of a real installation, not even in examples.
@@ -36,7 +42,7 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0001](0001-provider-side-service-receiver-instance-optional.md) | Provider-side service; a receiver instance is optional | accepted | 2026-08-13, revised 2026-11-24 |
 | [0002](0002-usenet-emulation-instead-of-torrent.md) | Usenet emulation instead of torrent | accepted | 2026-08-13 |
 | [0003](0003-hardlink-first-copy-only-with-space.md) | Hardlink first, a copy only when there is space | accepted | 2026-08-13, revised 2026-11-24 |
-| [0004](0004-invitation-required-sign-in-delivers-identity.md) | Invitation required; a sign-in method delivers only the identity | accepted | 2026-08-13, revised 2026-11-24 |
+| [0004](0004-invitation-required-sign-in-delivers-identity.md) | Invitation required; a sign-in method delivers only the identity | superseded by 0067 | 2026-08-13, revised 2026-11-24 |
 | [0005](0005-go-core-separate-interface-one-image.md) | Go core, separate interface, one image | superseded by 0012 | 2026-08-13 |
 | [0006](0006-ui-gate-as-a-hard-gate.md) | The interface check as a hard gate | accepted | 2026-08-13 |
 | [0007](0007-session-for-the-interface-tokens-for-other-systems.md) | Session for the interface, tokens for other systems, separate paths | accepted | 2026-08-13, revised 2026-11-24 |
@@ -47,7 +53,7 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0012](0012-laravel-app-one-image-central-and-satellite-roles.md) | Laravel app, one image, central and satellite roles | accepted | 2026-11-24 |
 | [0013](0013-satellite-pull-model.md) | Satellite pull model | accepted | 2026-11-24 |
 | [0014](0014-reachability-through-tunnels-no-own-relay.md) | Reachability through tunnels, no own relay | accepted | 2026-11-24 |
-| [0015](0015-login-methods-and-upstream-mfa-trust.md) | Sign-in methods and trust in an upstream second factor | accepted | 2026-11-24 |
+| [0015](0015-login-methods-and-upstream-mfa-trust.md) | Sign-in methods and trust in an upstream second factor | superseded by 0068 | 2026-11-24 |
 | [0016](0016-single-authorization-function.md) | Single authorization function | accepted | 2026-11-24 |
 | [0017](0017-satellite-connection-details-and-address-lock.md) | Satellite connection details and the per-address lock | accepted | 2026-12-12 |
 | [0018](0018-external-address-and-plex-web-links.md) | External address of a connection and Plex Web links | superseded by 0019 | 2026-12-15 |
@@ -76,7 +82,7 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0041](0041-one-time-budget-per-smtp-delivery.md) | One time budget and a bounded answer for each SMTP delivery | proposed | 2026-12-31 |
 | [0042](0042-one-stored-form-for-each-username.md) | One stored form for each username | proposed | 2027-01-01 |
 | [0043](0043-a-request-saves-only-what-it-changed.md) | A request saves only what it changed in its session | proposed | 2027-01-01 |
-| [0044](0044-a-body-is-read-only-within-its-limit.md) | A request body is read only within its limit | proposed | 2027-01-01 |
+| [0044](0044-a-body-is-read-only-within-its-limit.md) | A request body is read only within its limit, and no input is kept for a refused form | proposed | 2027-01-01 |
 | [0045](0045-a-statement-of-a-web-request-has-a-time-limit.md) | A database statement of a web request has a time limit | proposed | 2027-01-01 |
 | [0046](0046-php-gets-only-complete-requests.md) | PHP gets only complete requests and does not wait for slow readers | proposed | 2027-01-01 |
 | [0047](0047-what-one-visitor-or-account-makes-the-server-keep.md) | What one visitor or account can make the server keep is bounded | proposed | 2027-01-01 |
@@ -99,3 +105,5 @@ New record: copy an existing one as a template, take the next free number and ad
 | [0064](0064-renovate-keeps-dependencies-current.md) | Renovate keeps dependencies current, and the image is rebuilt weekly | accepted | 2026-11-25 |
 | [0065](0065-code-is-written-for-worker-mode-from-the-start.md) | Code is written for worker mode before worker mode arrives | accepted | 2026-11-25 |
 | [0066](0066-semgrep-is-the-security-analysis-of-php.md) | Semgrep is the security analysis of the PHP code | proposed | 2026-11-24 |
+| [0067](0067-invitation-required-with-a-one-time-code-for-the-first-run.md) | Invitation required; the first run takes a one-time code | accepted | 2026-11-26 |
+| [0068](0068-sign-in-methods-second-factors-and-fresh-proofs.md) | Sign-in methods, second factors and fresh proofs | accepted | 2026-12-09 |

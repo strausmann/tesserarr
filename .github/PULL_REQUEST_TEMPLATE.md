@@ -25,6 +25,25 @@ Closes #
 - [ ] `milestone/x.y.0`: a task or feature of that milestone
 - [ ] Milestone release `milestone/x.y.0` into `main`: merge with a **merge commit**, not squash
 
+## Decision
+
+<!--
+A decision is a choice between alternatives that code, behaviour, API, data, security or process follows (not an
+implementation detail or a bug fix without a new rule). The maintainer writes the decision record (docs/decisions/) when
+the change is accepted, before the merge; do not add or change records yourself. While the record is missing, the pull
+request carries the label status:needs-decision and is not merged.
+-->
+
+- [ ] No decision needed
+- [ ] This PR needs a decision
+
+If it needs one:
+
+- Decision in one sentence:
+- Alternatives:
+- What it affects:
+- Replaces an earlier decision (number), or none:
+
 ## Counter-tests
 
 <!-- For every new test or guard: what did you remove or break, and did the test turn red for the expected reason? -->

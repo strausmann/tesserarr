@@ -14,17 +14,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Decision
 
-1. semantic-release derives versions from Conventional Commits and releases from `main` only.
-2. Minor and major versions are collected on a `milestone/` branch and enter `main` with one merge commit; fixes go to
-   `main` at any time.
-3. An image is published to GHCR and Docker Hub and signed with cosign.
-4. A merge into a milestone branch that changes what is in the image publishes a preview image, as long as that
+1. semantic-release derives versions from Conventional Commits, with release candidates as previews.
+2. An image is published to GHCR and Docker Hub, signed, with an SBOM and provenance.
+3. A merge into a milestone branch that changes what is in the image publishes a preview image, as long as that
    version is not released. Changes to documentation and the website alone publish none.
 
 ## Context
 
-The maintainer's project Labelyard delivers this way, and Tesserarr follows it. A milestone is tried out before it is
-released.
+The maintainer's project Labelyard delivers this way, and Tesserarr follows it: releases come from `main`, and the
+features of a minor version are collected on a milestone branch (`CONTRIBUTING.md`).
 
 ## Rejected alternatives
 

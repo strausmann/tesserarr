@@ -5,10 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 # ADR-0004: Invitation required; a sign-in method delivers only the identity
 
-- **Status:** accepted
+- **Status:** superseded
 - **Date:** 2026-08-13, revised 2026-11-24
 - **Supersedes:** none
-- **Superseded by:** none
+- **Superseded by:** [ADR-0067](0067-invitation-required-with-a-one-time-code-for-the-first-run.md)
 - **Revises:** none
 - **Revised by:** [ADR-0015](0015-login-methods-and-upstream-mfa-trust.md)
 - **Related:** [ADR-0002](0002-usenet-emulation-instead-of-torrent.md), [ADR-0010](0010-forward-auth-as-a-second-entry-path.md)

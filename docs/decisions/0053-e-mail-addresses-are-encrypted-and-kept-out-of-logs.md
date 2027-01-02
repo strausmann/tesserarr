@@ -9,7 +9,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Date:** 2026-11-24
 - **Supersedes:** none
 - **Superseded by:** none
-- **Related:** [ADR-0015](0015-login-methods-and-upstream-mfa-trust.md),
+- **Related:** [ADR-0068](0068-sign-in-methods-second-factors-and-fresh-proofs.md),
   [ADR-0042](0042-one-stored-form-for-each-username.md)
 
 ## Decision

@@ -9,8 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 - **Date:** 2026-11-24
 - **Supersedes:** none
 - **Superseded by:** none
-- **Related:** [ADR-0004](0004-invitation-required-sign-in-delivers-identity.md),
-  [ADR-0015](0015-login-methods-and-upstream-mfa-trust.md),
+- **Related:** [ADR-0067](0067-invitation-required-with-a-one-time-code-for-the-first-run.md),
+  [ADR-0068](0068-sign-in-methods-second-factors-and-fresh-proofs.md),
   [ADR-0029](0029-an-own-second-factor-is-asked-for-at-every-sign-in.md)
 
 ## Decision
