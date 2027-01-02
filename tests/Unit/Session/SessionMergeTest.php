@@ -66,6 +66,33 @@ it('keeps a flashed value another request set while this one aged its own', func
         ->and($merged['status'])->toBe('saved');
 });
 
+// The text of the message is the one from before: only the stamp of the flash tells that it was set again.
+it('keeps a message set again with the same text, whichever request saves first', function () {
+    $base = ['_flash' => ['old' => ['status'], 'new' => [], 'stamp' => ['status' => 'one']], 'status' => 'saved'];
+    $again = ['_flash' => ['old' => ['status'], 'new' => [], 'stamp' => ['status' => 'two']], 'status' => 'saved'];
+    $aged = ['_flash' => ['old' => [], 'new' => []]];
+
+    // The request that set it again saves first, then the one that aged it; and the other way round.
+    $againFirst = SessionMerge::merge($base, $aged, $again);
+    $agedFirst = SessionMerge::merge($base, $again, $aged);
+
+    foreach ([$againFirst, $agedFirst] as $merged) {
+        expect($merged['status'])->toBe('saved')
+            ->and($merged['_flash']['old'])->toBe(['status'])
+            ->and($merged['_flash']['stamp'])->toBe(['status' => 'two']);
+    }
+});
+
+it('lets a request that only aged a message remove it', function () {
+    $base = ['_flash' => ['old' => ['status'], 'new' => [], 'stamp' => ['status' => 'one']], 'status' => 'saved', 'a' => 1];
+
+    $merged = SessionMerge::merge($base, ['_flash' => ['old' => [], 'new' => []], 'a' => 1], [...$base, 'a' => 2]);
+
+    expect($merged)->not->toHaveKey('status')
+        ->and($merged['_flash'])->not->toHaveKey('stamp')
+        ->and($merged['_flash']['old'])->toBe([]);
+});
+
 it('compares content, not the order of the keys', function () {
     expect(SessionMerge::same(['a' => 1, 'b' => [2]], ['b' => [2], 'a' => 1]))->toBeTrue()
         ->and(SessionMerge::same(['a' => 1], ['a' => '1']))->toBeFalse();
