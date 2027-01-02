@@ -777,9 +777,9 @@
                                         "mail": {
                                             "type": "string",
                                             "enum": [
+                                                "queue_failed",
                                                 "encrypted",
                                                 "plain",
-                                                "queue_failed",
                                                 "withheld",
                                                 "key_invalid",
                                                 "reauth_required",
