@@ -19,9 +19,9 @@ Contributions need a signed [Contributor License Agreement](CLA.md). You sign it
 [CLA assistant](https://cla-assistant.io/): when you open your first pull request, the bot comments with a link; follow it,
 sign in with GitHub and accept. The `license/cla` check must pass before a pull request can be merged.
 
-The repository is public, so CLA assistant can see it. Once the maintainer has linked the repository to the CLA text in
-CLA assistant, `license/cla` becomes a required check of the ruleset `main: licence gate`. Until that link exists the
-check does not report, and the maintainer signs off the licence step by hand.
+CLA assistant reports `license/cla` on pull requests. The ruleset `main: licence gate` requires it. The ruleset
+`milestones: required checks` does not, so on a milestone branch nothing but the maintainer holds a pull request back
+that has not signed.
 
 ## No environment details, ever
 
@@ -274,8 +274,8 @@ python3 scripts/privacy_scan.py --suffix .html --suffix .xml website/dist
 | Website parity, real-data scan, build | `website / locale parity`, `website / real-data scan`, `website / build` |
 
 Pull requests into `main` additionally need the checks of the ruleset `main: licence gate`:
-`Licence gate (composer, npm)`, `release-impact` and `Docker — build smoke test` (and `license/cla` once CLA assistant is
-linked to the repository, see "Contributor License Agreement").
+`Licence gate (composer, npm)`, `release-impact`, `Docker — build smoke test` and `license/cla` (see "Contributor
+License Agreement").
 
 **Coverage.** The whole application needs 80 %. Security-relevant directories need more: `app/Authorization`,
 `app/Invitations`, `app/Mfa`, `app/Identity` and `app/Tokens` 90 %; `app/Execution`, `app/Catalog`, `app/Satellites` and

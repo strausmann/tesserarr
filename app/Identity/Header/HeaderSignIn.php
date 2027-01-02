@@ -22,7 +22,7 @@ use SensitiveParameter;
 
 /**
  * Turns the identity a forward-auth proxy vouches for into an account (task 15).
- * The proxy authenticates; admission stays with the invitation (ADR-0004):
+ * The proxy authenticates; admission stays with the invitation (ADR-0067):
  *
  * 1. Redeeming an invitation (the session carries it): InvitationService::redeem,
  *    in one transaction. A locked account is refused inside it, so the
